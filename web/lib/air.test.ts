@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { airLevel, aqiFromPm25, cleanest, worst, type Hour } from "./air";
+import { zoneRange } from "./zones";
 
 const day = (date: string, aqi: (hour: number) => number): Hour[] => Array.from({ length: 24 }, (_, hour) => ({ date, hour, aqi: aqi(hour) }));
 
@@ -20,4 +21,12 @@ describe("air quality", () => {
     expect(cleanest(day("2026-01-01", (h) => (h === 3 ? 1 : 90)), "2026-01-01", 40)!.from).toBeGreaterThanOrEqual(6);
   });
   it("returns nothing beyond the forecast", () => expect([cleanest(hours, "2026-01-09", 40), worst(hours, "2026-01-09")]).toEqual([null, null]));
+});
+
+describe("heart rate zones", () => {
+  it("covers every heart rate once, ending at the maximum", () => {
+    const floors = [120, 134, 148, 162, 176];
+    expect([0, 3, 4].map((i) => zoneRange(floors, i, 190))).toEqual(["120 to 133 bpm", "162 to 175 bpm", "176 to 190 bpm"]);
+    expect(zoneRange(floors, 4)).toBe("176 bpm and up");
+  });
 });

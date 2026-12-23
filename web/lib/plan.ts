@@ -33,7 +33,7 @@ export type Week = {
 };
 export type Done = { id: number; date: string; run: boolean; meters: number; seconds: number };
 
-const ENOUGH = 0.75; // share of a week's distance that lets the plan move on
+export const ENOUGH = 0.75; // share of a week's distance that lets the plan move on
 const BARELY = 0.25; // below this it steps back instead
 const EASIER = 0.75;
 const LONG_SHARE = { 3: 0.42, 4: 0.35 };

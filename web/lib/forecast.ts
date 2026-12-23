@@ -6,6 +6,7 @@ import { readProfile } from "./profile";
 export type Forecast = { hours: Hour[]; place: string | null; asOf: string; now: { date: string; hour: number } };
 
 const FRESH_MS = 30 * 60_000;
+let pending: Promise<void> | null = null;
 let cached: { key: string; at: number; hours: Hour[]; offset: number } | null = null;
 
 type Reply = { utc_offset_seconds: number; hourly: { time: string[]; pm2_5: (number | null)[]; us_aqi_ozone: (number | null)[] } };
@@ -29,19 +30,26 @@ export async function airForecast(): Promise<Forecast | null> {
   const key = String(query);
   if (!cached || cached.key !== key || Date.now() - cached.at > FRESH_MS) {
     try {
-      const reply = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${key}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
-      if (!reply.ok) throw new Error(`HTTP ${reply.status}`);
-      const { hourly, utc_offset_seconds: offset } = (await reply.json()) as Reply;
-      const hours = hourly.time.flatMap((time, i): Hour[] => {
-        const [pm, ozone] = [hourly.pm2_5[i], hourly.us_aqi_ozone[i]];
-        return pm == null ? [] : [{ date: time.slice(0, 10), hour: Number(time.slice(11, 13)), aqi: Math.max(aqiFromPm25(pm), ozone ?? 0) }];
-      });
-      cached = { key, at: Date.now(), hours, offset };
+      // Every planned run asks for this at once, so they share one request.
+      pending ??= load(key).finally(() => { pending = null; });
+      await pending;
     } catch {
       // An old forecast still beats none for a few hours.
       if (!cached || cached.key !== key || Date.now() - cached.at > 6 * 3_600_000) return null;
     }
   }
+  if (!cached) return null;
   const there = new Date(Date.now() + cached.offset * 1000).toISOString();
   return { hours: cached.hours, place: last.location, asOf: last.date, now: { date: there.slice(0, 10), hour: Number(there.slice(11, 13)) } };
+}
+
+async function load(key: string): Promise<void> {
+  const reply = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${key}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
+  if (!reply.ok) throw new Error(`HTTP ${reply.status}`);
+  const { hourly, utc_offset_seconds: offset } = (await reply.json()) as Reply;
+  const hours = hourly.time.flatMap((time, i): Hour[] => {
+    const [pm, ozone] = [hourly.pm2_5[i], hourly.us_aqi_ozone[i]];
+    return pm == null ? [] : [{ date: time.slice(0, 10), hour: Number(time.slice(11, 13)), aqi: Math.max(aqiFromPm25(pm), ozone ?? 0) }];
+  });
+  cached = { key, at: Date.now(), hours, offset };
 }

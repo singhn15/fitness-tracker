@@ -76,8 +76,8 @@ export function Meter({ value, max, label, color = "var(--color-blue)" }: {
 
 export type Segment = { label: string; value: number; color: string; text: string };
 
-/** One whole split into parts, with a legend that carries the numbers. */
-export function SegmentBar({ parts, label }: { parts: Segment[]; label: string }) {
+/** One whole split into parts. Drop the legend only when the numbers are listed right beside it. */
+export function SegmentBar({ parts, label, legend = true }: { parts: Segment[]; label: string; legend?: boolean }) {
   const shown = parts.filter((p) => p.value > 0);
   const total = shown.reduce((sum, p) => sum + p.value, 0);
   if (!total) return null;
@@ -89,7 +89,7 @@ export function SegmentBar({ parts, label }: { parts: Segment[]; label: string }
           <div key={p.label} className="rounded-full" style={{ flex: `${p.value} 0 0`, background: p.color }} />
         ))}
       </div>
-      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
+      {legend && <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
         {parts.map((p) => (
           <li key={p.label} className="flex items-center gap-2">
             <span className="size-2 rounded-full" style={{ background: p.color }} aria-hidden />
@@ -98,7 +98,7 @@ export function SegmentBar({ parts, label }: { parts: Segment[]; label: string }
             <span className="text-sub">{Math.round((p.value / total) * 100)}%</span>
           </li>
         ))}
-      </ul>
+      </ul>}
     </div>
   );
 }

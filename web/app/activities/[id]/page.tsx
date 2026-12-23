@@ -5,15 +5,15 @@ import { notFound } from "next/navigation";
 import { ActivityList } from "@/components/activity-list";
 import { ChartCard } from "@/components/chart";
 import { RouteShape } from "@/components/route-shape";
-import { Card, CardTitle, PageHeader, SegmentBar, Stat } from "@/components/ui";
-import { activities, activity, onRoute, path, units as getUnits } from "@/lib/data";
+import { Card, CardTitle, PageHeader, Stat } from "@/components/ui";
+import { ZoneTable } from "@/components/zone-table";
+import { activities, activity, onRoute, path, units as getUnits, zoneFloors } from "@/lib/data";
 import { showDate } from "@/lib/dates";
 import { clock, distance, distanceUnit, elevation, hours, number, paceSeconds, speedText, titleCase, type Fmt } from "@/lib/format";
+import { readProfile } from "@/lib/profile";
 import { fill, mean, rolling } from "@/lib/series";
 
 export const metadata: Metadata = { title: "Activity" };
-
-const ZONE_COLORS = ["#1757ac", "#257de0", "#519ced", "#84b9f3", "#cce3fd"];
 
 export default async function ActivityPage({ params }: PageProps<"/activities/[id]">) {
   const { id } = await params;
@@ -96,7 +96,7 @@ export default async function ActivityPage({ params }: PageProps<"/activities/[i
       )}
       {zones.some((z) => z) && (
         <Card className="mt-4"><CardTitle>Heart rate zones</CardTitle>
-          <SegmentBar label="Time in zones" parts={zones.map((z, i) => ({ label: `Zone ${i + 1}`, value: z ?? 0, color: ZONE_COLORS[i], text: hours((z ?? 0) / 3600) }))} />
+          <ZoneTable floors={zoneFloors()} maxHr={readProfile().maxHr} seconds={zones.map((z) => z ?? 0)} />
         </Card>
       )}
       {others.length >= 3 && gap != null && (

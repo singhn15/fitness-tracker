@@ -2,22 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChartCard, type Row } from "@/components/chart";
 import { RangePicker } from "@/components/range-picker";
-import { Card, CardTitle, Empty, PageHeader, SegmentBar, Stat } from "@/components/ui";
+import { Card, CardTitle, Empty, PageHeader, Stat } from "@/components/ui";
+import { ZoneTable } from "@/components/zone-table";
 import { activities, bounds, days, fitnessPeak, zoneFloors } from "@/lib/data";
 import { addDays, showDate } from "@/lib/dates";
-import { hours, number, type Fmt } from "@/lib/format";
+import { number, type Fmt } from "@/lib/format";
 import { readProfile } from "@/lib/profile";
 import { bucketStart, group, mean, span } from "@/lib/series";
 
 export const metadata: Metadata = { title: "Training" };
-
-const ZONES = [
-  { name: "Zone 1", hint: "Very light", color: "#1757ac" },
-  { name: "Zone 2", hint: "Easy", color: "#257de0" },
-  { name: "Zone 3", hint: "Steady", color: "#519ced" },
-  { name: "Zone 4", hint: "Threshold", color: "#84b9f3" },
-  { name: "Zone 5", hint: "Maximum", color: "#cce3fd" },
-];
 
 export default async function Training({ searchParams }: PageProps<"/training">) {
   const { first, last } = bounds();
@@ -96,10 +89,10 @@ export default async function Training({ searchParams }: PageProps<"/training">)
           ]} />
       </div>
       <Card className="mt-4">
-        <CardTitle note={zoned.length ? `${zoned.length} runs and rides. Your current zones are applied to every one, so periods compare fairly.` : undefined}>Time in heart rate zones</CardTitle>
+        <CardTitle note={zoned.length ? `${zoned.length} runs and rides. Your current zones are applied to every one, so periods compare fairly.` : undefined}>Your heart rate zones</CardTitle>
         {zoned.length ? (
           <>
-            <SegmentBar label="Time in zones" parts={ZONES.map((z, i) => ({ label: `${z.name}, ${z.hint.toLowerCase()}`, color: z.color, value: seconds[i], text: hours(seconds[i] / 3600) }))} />
+            <ZoneTable floors={floors} maxHr={maxHr} seconds={seconds} />
             <p className="mt-5 text-sm">
               {Math.round(((seconds[0] + seconds[1]) / seconds.reduce((a, b) => a + b, 0)) * 100)}% of this was easy (zones 1 and 2).{" "}
               <span className="text-sub">Endurance plans usually aim for around 80%.</span>
@@ -108,7 +101,7 @@ export default async function Training({ searchParams }: PageProps<"/training">)
         ) : <Empty>No runs or rides with heart rate in this period.</Empty>}
         {floors.length > 0 && (
           <p className="mt-2 text-sm text-sub">
-            Your zones start at {floors.join(", ")} bpm{maxHr ? `, from a maximum of ${maxHr} and a resting rate of ${restingHr}. ` : ", from Garmin. "}
+            {maxHr ? `Calculated from a maximum of ${maxHr} and a resting rate of ${restingHr}: zone 2 starts at 60% of the way from resting to maximum, zone 3 at 70%, and so on. ` : "These are the zones set in Garmin. "}
             <Link href="/plan#heart-rate" className="underline underline-offset-4 hover:text-ink">Change</Link>
           </p>
         )}
