@@ -41,7 +41,7 @@ export function show(value: number | null | undefined, fmt: Fmt = {}, withUnit =
   if (fmt.style === "clock") return clock(value);
   if (fmt.style === "hours") return hours(value);
   const text = fmt.style === "pace" ? stopwatch(value) : number(value, fmt.digits);
-  return withUnit && fmt.unit ? `${text} ${fmt.unit}` : text;
+  return withUnit && fmt.unit ? `${text}${fmt.unit === "%" ? "" : " "}${fmt.unit}` : text;
 }
 
 const METERS = { us: 1609.344, metric: 1000 };

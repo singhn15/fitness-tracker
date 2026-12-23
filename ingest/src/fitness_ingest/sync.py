@@ -200,7 +200,7 @@ def rebuild(
     with db.transaction(con):
         db.recreate_derived(con)
         normalize.run(con, profile)
-        derive.run(con, today or date.today())
+        derive.run(con, today or date.today(), profile)
 
 
 class AlreadyRunning(Exception):

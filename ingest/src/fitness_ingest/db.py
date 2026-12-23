@@ -159,6 +159,12 @@ CREATE TABLE insights (
     id TEXT PRIMARY KEY, rank INTEGER NOT NULL, tone TEXT NOT NULL, title TEXT NOT NULL,
     detail TEXT NOT NULL, action TEXT, metric TEXT
 );
+-- How the night after a tagged day differs from the person's recent norm.
+DROP TABLE IF EXISTS note_effects;
+CREATE TABLE note_effects (
+    tag TEXT NOT NULL, metric TEXT NOT NULL, n INTEGER NOT NULL, difference REAL NOT NULL,
+    clear INTEGER NOT NULL, PRIMARY KEY (tag, metric)
+);
 DROP TABLE IF EXISTS links;
 CREATE TABLE links (
     id TEXT PRIMARY KEY, x TEXT NOT NULL, y TEXT NOT NULL, lag INTEGER NOT NULL,

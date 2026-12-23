@@ -1,10 +1,13 @@
 import { CircleCheck } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Fragment } from "react";
 import { logWeight, removeGoal, removeWeight, saveGoal, saveHeartRate, savePlan } from "@/app/actions";
 import { ActionForm, Field, FIELD } from "@/components/action-form";
 import { AirCard } from "@/components/air";
 import { ChartCard, type Row } from "@/components/chart";
-import { SessionRow, weekTotal } from "@/components/session-card";
+import { SessionRow, WeekNotice, weekTotal } from "@/components/session-card";
+import { StrengthRow } from "@/components/strength-row";
 import { WeekList } from "@/components/week-list";
 import { ZoneTable } from "@/components/zone-table";
 import { Card, CardTitle, Empty, Meter, PageHeader } from "@/components/ui";
@@ -39,7 +42,9 @@ export default function PlanPage() {
 
   return (
     <>
-      <PageHeader title="Plan" note="Where you're going, and what to run this week." />
+      <PageHeader title="Plan" note="Where you're going, and what to run this week.">
+        <Link href="/review" className="rounded-xl border border-line px-3 py-2 text-sm transition-colors hover:bg-raised">Weekly review</Link>
+      </PageHeader>
       <div className="grid items-start gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           {!plan ? <Empty>No plan yet. Create one below.</Empty> : !shown ? (
@@ -50,8 +55,14 @@ export default function PlanPage() {
                 {shown.state === "current" ? "This week" : `Starts ${showDate(shown.start, "long")}`}, step {shown.stage + 1} of {plan.weeks}
               </CardTitle>
               <div className="mb-5"><Meter value={shown.doneM} max={shown.targetM} label="Distance done this week" /></div>
+              <div className="mb-5 empty:hidden"><WeekNotice week={shown} units={units} /></div>
               <ul className="divide-y divide-line">
-                {shown.sessions.map((s) => <SessionRow key={s.date} session={s} floors={floors} easySpeed={speed} units={units} actions />)}
+                {shown.sessions.map((s) => (
+                  <Fragment key={s.date}>
+                    <SessionRow session={s} floors={floors} easySpeed={speed} units={units} actions />
+                    {shown.strength.filter((d) => d.date === s.date).map((d) => <StrengthRow key={d.date} day={d} stage={shown.stage} today={today} actions />)}
+                  </Fragment>
+                ))}
               </ul>
             </>
           )}
@@ -61,6 +72,7 @@ export default function PlanPage() {
           <ul className="space-y-3 text-sm text-sub">
             <li>Do most of a week and the next one steps up.</li>
             <li>Fall short and the week repeats. Miss it entirely and the plan steps back once.</li>
+            <li>Going well over doesn&apos;t speed it up.</li>
             <li>Missed runs are never added on later.</li>
             <li>A run on a different day of the same week still counts.</li>
           </ul>
@@ -75,7 +87,7 @@ export default function PlanPage() {
 
       {plan && weeks.length > 0 && (
         <ChartCard className="mt-4" title="The whole plan" x="week" height={240} rows={rows}
-          note={`${FOCUS[plan.focus].label}: ${FOCUS[plan.focus].about} Ends ${showDate(addDays(weeks[weeks.length - 1].start, 6))} if every week goes to plan.${past.length ? ` ${past.filter((w) => w.doneM >= 0.75 * w.targetM).length} of ${past.length} past weeks completed.` : ""}`}
+          note={`${FOCUS[plan.focus].label}: ${FOCUS[plan.focus].about}${plan.checks !== false ? " Every fourth week is easier and ends with a 5 km check." : ""} Ends ${showDate(addDays(weeks[weeks.length - 1].start, 6))} if every week goes to plan.${past.length ? ` ${past.filter((w) => w.doneM >= 0.75 * w.targetM).length} of ${past.length} past weeks completed.` : ""}`}
           series={[
             { key: "done", label: "Done", color: "var(--color-blue)", kind: "bar", fmt },
             { key: "planned", label: "Planned", color: "var(--color-orange)", kind: "line", fmt },
@@ -85,7 +97,7 @@ export default function PlanPage() {
       {plan && weeks.length > 0 && (
         <Card className="mt-4">
           <CardTitle note="Open a week to see its runs. Later weeks shift if you repeat one.">Week by week</CardTitle>
-          <WeekList weeks={weeks} floors={floors} easySpeed={speed} units={units} />
+          <WeekList weeks={weeks} floors={floors} easySpeed={speed} units={units} today={today} />
         </Card>
       )}
 
@@ -175,6 +187,12 @@ function PlanForm({ plan, unit, unitM }: { plan: PlanSettings | null; unit: stri
         </Field>
         <Field label={`First week, ${unit}`}><input name="start" type="number" step="0.5" required defaultValue={miles(plan?.startM, 7)} className={FIELD} /></Field>
         <Field label={`Biggest week, ${unit}`}><input name="peak" type="number" step="0.5" required defaultValue={miles(plan?.peakM, 12)} className={FIELD} /></Field>
+        <Field label="Strength sessions a week">
+          <select name="strength" defaultValue={plan?.strength?.perWeek ?? 2} className={FIELD}><option value={0}>None</option><option value={1}>1</option><option value={2}>2</option></select>
+        </Field>
+        <label className="flex items-center gap-2 self-end py-2 text-sm">
+          <input name="checks" type="checkbox" defaultChecked={plan?.checks !== false} className="size-4 accent-blue" />5 km check every 4 weeks
+        </label>
       </div>
     </ActionForm>
   );

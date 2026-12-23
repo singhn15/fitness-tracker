@@ -5,9 +5,10 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { revalidatePath } from "next/cache";
 import { bounds, goalNow, units } from "@/lib/data";
-import { isDate, localToday } from "@/lib/dates";
+import { eachDay, isDate, localToday } from "@/lib/dates";
 import { ROOT } from "@/lib/db";
 import { GOALS, parseGoal, type GoalKey } from "@/lib/goals";
+import { isTag, type Note } from "@/lib/notes";
 import { FOCUS, nextMonday, steepest, type DayChange, type Focus } from "@/lib/plan";
 import { updateProfile } from "@/lib/profile";
 
@@ -55,14 +56,21 @@ export async function savePlan(_: string | null, form: FormData): Promise<string
   const [weeks, runs, startM, peakM] = [num("weeks"), num("runs"), num("start") * unit, num("peak") * unit];
   const longDay = Number(form.get("longDay"));
   const focus = String(form.get("focus"));
+  const perWeek = Number(form.get("strength"));
   if (!Number.isInteger(weeks) || weeks < 4 || weeks > 24) return "Choose 4 to 24 weeks.";
   if (runs !== 3 && runs !== 4) return "Choose 3 or 4 runs a week.";
   if (!Number.isInteger(longDay) || longDay < 0 || longDay > 6 || !Object.hasOwn(FOCUS, focus)) return "Check the plan's options.";
   if (!(startM >= 3 * 1000 && peakM >= startM && peakM <= 160_000)) return "The weekly distances don't look right. The last must be at least the first.";
+  if (perWeek !== 0 && perWeek !== 1 && perWeek !== 2) return "Choose 0 to 2 strength sessions.";
   const growth = steepest({ weeks, startM, peakM });
   if (growth > 0.15) return `That grows by up to ${Math.round(growth * 100)}% in a week. Keep it under 15%: add weeks or lower the final distance.`;
+  const start = nextMonday(localToday());
   updateProfile((p) => ({
-    ...p, plan: { start: nextMonday(localToday()), weeks, runs, longDay, focus: focus as Focus, startM, peakM, days: {} },
+    ...p,
+    plan: {
+      start, weeks, runs, longDay, focus: focus as Focus, startM, peakM, days: {},
+      checks: form.get("checks") === "on", strength: { perWeek, from: start },
+    },
   }));
   revalidatePath("/", "layout");
   return null;
@@ -78,6 +86,44 @@ export async function changeDay(date: string, change: DayChange | null): Promise
     return { ...p, plan: { ...p.plan, days } };
   });
   revalidatePath("/", "layout");
+}
+
+export async function setStrengthDone(date: string, done: boolean): Promise<void> {
+  if (!isDate(date)) return;
+  updateProfile((p) => {
+    if (!p.plan) return p;
+    const others = (p.plan.strengthDone ?? []).filter((d) => d !== date);
+    return { ...p, plan: { ...p.plan, strengthDone: done === true ? [...others, date] : others } };
+  });
+  revalidatePath("/", "layout");
+}
+
+const inHistory = (date: string) => isDate(date) && date <= localToday() && date >= bounds().first;
+
+export async function saveNote(date: string, tags: string[], text: string): Promise<string | null> {
+  if (!inHistory(date) || !Array.isArray(tags) || typeof text !== "string") return "That day can't be edited.";
+  const note: Note = { tags: [...new Set(tags.filter(isTag))], ...(text.trim() ? { text: text.trim().slice(0, 200) } : {}) };
+  updateProfile((p) => {
+    const notes = { ...p.notes };
+    if (note.tags.length || note.text) notes[date] = note;
+    else delete notes[date];
+    return { ...p, notes };
+  });
+  return rebuild();
+}
+
+export async function tagDays(_: string | null, form: FormData): Promise<string | null> {
+  const [tag, from, to] = ["tag", "from", "to"].map((k) => String(form.get(k)));
+  if (!isTag(tag) || !inHistory(from) || !inHistory(to) || from > to) return "Check the dates: they must be in order and not in the future.";
+  updateProfile((p) => {
+    const notes = { ...p.notes };
+    for (const day of eachDay(from, to)) {
+      const known = notes[day] ?? { tags: [] };
+      if (!known.tags.includes(tag)) notes[day] = { ...known, tags: [...known.tags, tag] };
+    }
+    return { ...p, notes };
+  });
+  return rebuild();
 }
 
 export async function saveHeartRate(_: string | null, form: FormData): Promise<string | null> {

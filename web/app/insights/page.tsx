@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { InsightRow } from "@/components/insight-row";
 import { Card, CardTitle, Empty, PageHeader } from "@/components/ui";
-import { insights, payload } from "@/lib/data";
+import { insights, noteEffects, payload } from "@/lib/data";
 import { all } from "@/lib/db";
 import { showDate } from "@/lib/dates";
 import { describeLink, type Link } from "@/lib/explain";
 import { number } from "@/lib/format";
+import { describeEffect, NOTE_MIN_DAYS, TAGS, type Tag } from "@/lib/notes";
+import { readProfile } from "@/lib/profile";
 
 export const metadata: Metadata = { title: "Insights" };
 
@@ -28,6 +30,10 @@ export default function Insights() {
   const age = payload<FitnessAge>("fitness_age");
   const toImprove = found.filter((i) => i.tone !== "good");
   const good = found.filter((i) => i.tone === "good");
+  const effects = Map.groupBy(noteEffects(), (e) => e.tag);
+  const tagged = new Map<Tag, number>();
+  for (const note of Object.values(readProfile().notes)) for (const t of note.tags) tagged.set(t, (tagged.get(t) ?? 0) + 1);
+  const waiting = [...tagged].filter(([t]) => !effects.has(t));
   const levers = Object.entries(age?.components ?? {}).filter(([k, c]) => k in COMPONENTS && c.potentialAge && c.targetValue)
     .sort((a, b) => (a[1].priority ?? 9) - (b[1].priority ?? 9));
 
@@ -61,6 +67,26 @@ export default function Insights() {
           )}
         </Card>
       )}
+      <Card className="mt-4">
+        <CardTitle note="The night after each tagged day, against your recent norm">What your notes show</CardTitle>
+        {effects.size > 0 && (
+          <ul className="divide-y divide-line">
+            {[...effects].map(([tag, rows]) => (
+              <li key={tag} className="py-3 first:pt-0">
+                <div className="font-medium">{TAGS[tag]} <span className="font-normal text-sub">({Math.max(...rows.map((r) => r.n))} nights)</span></div>
+                <ul className="mt-1.5 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                  {rows.map((r) => {
+                    const { label, text, good } = describeEffect(r);
+                    return <li key={r.metric}><span className="text-sub">{label}</span> <span className={`font-medium ${r.clear ? (good ? "text-good-text" : "text-bad-text") : ""}`}>{text}</span>{!r.clear && <span className="text-sub"> (not certain yet)</span>}</li>;
+                  })}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        )}
+        {waiting.length > 0 && <p className="mt-2 text-sm text-sub">Needs at least {NOTE_MIN_DAYS} nights with data: {waiting.map(([t, n]) => `${TAGS[t]} (${n} tagged)`).join(", ")}.</p>}
+        {tagged.size === 0 && <p className="text-sm text-sub">Nothing tagged yet. Add notes at the bottom of Today; you can go back to past days too. A tag shows up here after {NOTE_MIN_DAYS} nights.</p>}
+      </Card>
       <h2 className="mt-10 text-lg font-semibold tracking-tight">What moves the needle for you</h2>
       <p className="mt-1 mb-4 max-w-2xl text-sm text-sub">
         {links.length} questions tested against your full history. Each compares a day with your own previous 4 weeks, so seasons and long-term changes don&apos;t create false patterns. These are links, not proof of cause.

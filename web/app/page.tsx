@@ -6,10 +6,12 @@ import { ChartCard } from "@/components/chart";
 import { InsightRow } from "@/components/insight-row";
 import { Ring } from "@/components/ring";
 import { Card, CardTitle, Empty, Meter, PageHeader, SegmentBar, Stat } from "@/components/ui";
-import { DayActions, guidance, sessionTitle } from "@/components/session-card";
+import { DayNotes, TagSeveralDays } from "@/components/day-notes";
+import { tagDays } from "@/app/actions";
+import { DayActions, guidance, sessionTitle, WeekNotice } from "@/components/session-card";
 import { activities, bounds, day, days, easySpeed, insights, planActivities, units as getUnits, zoneFloors } from "@/lib/data";
 import { all } from "@/lib/db";
-import { addDays, isDate, localToday, showDate } from "@/lib/dates";
+import { addDays, isDate, localToday, showDate, weekday } from "@/lib/dates";
 import { band, READINESS_PARTS, readinessReason, type ReadinessPart } from "@/lib/explain";
 import { clock, hours, number } from "@/lib/format";
 import { buildPlan, nextSession } from "@/lib/plan";
@@ -33,10 +35,13 @@ export default async function Today({ searchParams }: PageProps<"/">) {
     r_load: now.form == null ? "Not enough history" : now.form < 0 ? "More tired than usual" : "Well rested",
   };
 
-  const { plan } = readProfile();
+  const { plan, notes } = readProfile();
   const speed = easySpeed(date);
-  const next = plan && date === last
-    ? nextSession(buildPlan(plan, planActivities(plan.start), localToday(), units === "us" ? 1609.344 : 1000, speed), localToday()) : undefined;
+  const weeks = plan && date === last ? buildPlan(plan, planActivities(plan.start), localToday(), units === "us" ? 1609.344 : 1000, speed) : [];
+  const next = nextSession(weeks, localToday());
+  const thisWeek = weeks.find((w) => w.state === "current");
+  const reviewReady = weekday(localToday()) === 0 || weekday(localToday()) === 6; // Monday and Sunday
+  const strengthToday = thisWeek?.strength.some((d) => d.status === "today");
 
   const strip = days(addDays(date, -13), date);
   const week = strip.slice(-7);
@@ -67,6 +72,13 @@ export default async function Today({ searchParams }: PageProps<"/">) {
         </nav>
       </PageHeader>
 
+      {date === last && reviewReady && (
+        <Link href="/review" className="mb-4 flex items-center justify-between gap-4 rounded-2xl border border-line bg-card px-5 py-4 transition-colors hover:bg-raised">
+          <span><span className="block font-medium">Your weekly review is ready</span><span className="block text-sm text-sub">What you did, what changed, and one thing to focus on</span></span>
+          <ChevronRight size={18} aria-hidden className="shrink-0 text-sub" />
+        </Link>
+      )}
+
       {next && plan && (
         <Card className="mb-4">
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -74,6 +86,7 @@ export default async function Today({ searchParams }: PageProps<"/">) {
               <p className="text-sm text-sub">{next.date === date ? "Today" : showDate(next.date, "long")}</p>
               <p className="mt-0.5 font-medium">{sessionTitle(next, units)}</p>
               <p className="mt-0.5 text-sm text-sub">{guidance(next, zoneFloors(), speed)}</p>
+              {strengthToday && <p className="mt-1.5 text-sm">Strength is on for today too. <span className="text-sub">About 20 minutes, no equipment.</span></p>}
               {!next.indoor && <AirForRun date={next.date} minutes={next.meters / speed / 60} orToday />}
               {next.date === date && now.readiness != null && now.readiness < 40 && !next.indoor && (
                 <p className="mt-1.5 text-sm">Your readiness is low. Moving this to another day this week still counts.</p>
@@ -84,6 +97,7 @@ export default async function Today({ searchParams }: PageProps<"/">) {
               <Link href="/plan" className="px-2 text-sm text-sub underline-offset-4 hover:text-ink hover:underline">Full plan</Link>
             </div>
           </div>
+          {thisWeek && <div className="mt-4 border-t border-line pt-4 empty:hidden"><WeekNotice week={thisWeek} units={units} /></div>}
         </Card>
       )}
 
@@ -158,7 +172,10 @@ export default async function Today({ searchParams }: PageProps<"/">) {
           ) : (
             <p className="text-sm text-sub">{date === last ? "Nothing unusual right now." : "Shown for the latest day only."}</p>
           )}
-          <Link href="/insights" className="mt-4 inline-block text-sm text-sub underline-offset-4 hover:text-ink hover:underline">All insights</Link>
+          <div className="mt-4 flex gap-5 text-sm text-sub">
+            <Link href="/insights" className="underline-offset-4 hover:text-ink hover:underline">All insights</Link>
+            <Link href="/review" className="underline-offset-4 hover:text-ink hover:underline">Weekly review</Link>
+          </div>
         </Card>
       </div>
 
@@ -201,6 +218,12 @@ export default async function Today({ searchParams }: PageProps<"/">) {
           {recent.length ? <ActivityList items={recent} units={units} /> : <Empty>None in the last 60 days.</Empty>}
         </Card>
       </div>
+
+      <Card className="mt-4">
+        <CardTitle note="Tag what might explain the numbers. Insights compares the nights after tagged days with your normal ones.">Day notes</CardTitle>
+        <DayNotes key={date} date={date} note={notes[date]} />
+        <TagSeveralDays action={tagDays} date={localToday()} />
+      </Card>
     </>
   );
 }
