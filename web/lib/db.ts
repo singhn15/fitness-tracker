@@ -4,7 +4,7 @@ import path from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 
 export const ROOT = path.resolve(/* turbopackIgnore: true */ process.cwd(), "..");
-const DB_PATH = process.env.FITNESS_DB ?? path.join(ROOT, "data", "fitness.db");
+export const DB_PATH = process.env.FITNESS_DB ?? path.join(ROOT, "data", "fitness.db");
 
 /** Read-only by design: only the Python side writes. Opening per query costs well under 1 ms. */
 export function all<T>(sql: string, ...params: SQLInputValue[]): T[] {

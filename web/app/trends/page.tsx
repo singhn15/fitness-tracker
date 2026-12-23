@@ -17,14 +17,13 @@ const GROUPS: { title: string; keys: MetricKey[] }[] = [
 ];
 
 export default async function Trends({ searchParams }: PageProps<"/trends">) {
-  const { range } = await searchParams;
   const { first, last } = bounds();
-  const period = span(range, first, last);
+  const period = span(await searchParams, first, last);
   const units = getUnits();
   return (
     <>
       <PageHeader title="Trends" note={period.bucket !== "day" ? `${period.bucket === "week" ? "Weekly" : "Monthly"} averages. Hover one chart to read them all.` : "7-day averages over daily values. Hover one chart to read them all."}>
-        <RangePicker current={period.key} />
+        <RangePicker period={period} />
       </PageHeader>
       {GROUPS.map((group) => (
         <section key={group.title} className="mb-8">
@@ -74,7 +73,7 @@ function MetricCard({ metric: key, period, units }: { metric: MetricKey; period:
   return (
     <ChartCard title={metric.label} note={metric.about} height={180}
       x={metric.sparse ? "day" : period.bucket} rows={rows} series={series}
-      syncId={metric.sparse ? undefined : `trends-${period.key}`}
+      syncId={metric.sparse ? undefined : `trends-${period.key}-${period.bucket}`}
       headline={
         <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
           <span className="text-2xl font-semibold tracking-tight">{show(now, fmt)}</span>

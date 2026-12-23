@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { ActivityList } from "@/components/activity-list";
 import { Heatmap, type HeatDay } from "@/components/heatmap";
-import { Card, CardTitle, Empty, PageHeader } from "@/components/ui";
+import { Card, CardTitle, Chips, Empty, PageHeader } from "@/components/ui";
 import { activities, bounds, records, units as getUnits, type PersonalRecord } from "@/lib/data";
 import { showDate } from "@/lib/dates";
 import { distance, elevation, hours, number, stopwatch, titleCase, type Units } from "@/lib/format";
@@ -38,18 +39,17 @@ export default async function Activities({ searchParams }: PageProps<"/activitie
   }
   const end = `${year}-12-31` < last ? `${year}-12-31` : last;
   const total = (key: "distance_m" | "duration_s" | "elevation_m") => shown.reduce((sum, a) => sum + (a[key] ?? 0), 0);
-  const link = (next: Record<string, string | undefined>) => ({
-    query: Object.fromEntries(Object.entries({ year, sport, ...next }).filter((e): e is [string, string] => !!e[1])),
-  });
+  const link = (next: Record<string, string | undefined>) =>
+    Object.fromEntries(Object.entries({ year, sport, ...next }).filter((e): e is [string, string] => !!e[1]));
 
   return (
     <>
       <PageHeader title="Activities" note={`${shown.length} in ${year}: ${hours(total("duration_s") / 3600)}, ${distance(total("distance_m"), units, 0)}${sport === "ski" || !sport && sports.includes("ski") ? "" : `, ${elevation(total("elevation_m"), units)} climbed`}`} />
       <div className="mb-4 flex flex-wrap gap-x-6 gap-y-3">
-        <Chips label="Year" items={years.map((y) => ({ key: y, label: y, active: y === year, href: link({ year: y, sport: undefined }) }))} />
+        <Chips label="Year" items={years.map((y) => ({ key: y, label: y, active: y === year, query: link({ year: y, sport: undefined }) }))} />
         <Chips label="Sport" items={[
-          { key: "all", label: "All", active: !sport, href: link({ sport: undefined }) },
-          ...sports.map((s) => ({ key: s, label: SPORTS[s].label, active: s === sport, href: link({ sport: s }) })),
+          { key: "all", label: "All", active: !sport, query: link({ sport: undefined }) },
+          ...sports.map((s) => ({ key: s, label: SPORTS[s].label, active: s === sport, query: link({ sport: s }) })),
         ]} />
       </div>
       <Card className="mb-4"><Heatmap days={[...heat.values()]} from={`${year}-01-01`} to={end} /></Card>
@@ -57,20 +57,15 @@ export default async function Activities({ searchParams }: PageProps<"/activitie
         <Card className="lg:col-span-2">
           {shown.length ? <ActivityList items={shown.slice(0, limit)} units={units} /> : <Empty>No activities recorded in {year}.</Empty>}
           {shown.length > limit && (
-            <Link href={link({ show: String(limit + PAGE) })} scroll={false}
+            <Link href={{ query: link({ show: String(limit + PAGE) }) }} scroll={false}
               className="mt-3 block rounded-xl border border-line py-2 text-center text-sm transition-colors hover:bg-raised">Show more</Link>
           )}
         </Card>
         <Card>
-          <CardTitle note="All time, from your synced activities">Personal records</CardTitle>
+          <CardTitle note="All time. Open one for its top five. Treadmill runs are left out because their distance is an estimate.">Personal records</CardTitle>
           <ul className="divide-y divide-line">
-            {records().map((r) => (
-              <li key={r.kind}>
-                <Link href={`/activities/${r.activity_id}`} className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-raised">
-                  <span><span className="block text-sm">{r.label}</span><span className="block text-sm text-sub">{showDate(r.date)}</span></span>
-                  <span className="font-medium tabular-nums">{recordValue(r, units)}</span>
-                </Link>
-              </li>
+            {[...Map.groupBy(records(), (r) => r.kind)].map(([kind, entries]) => (
+              <li key={kind}><Record entries={entries} units={units} /></li>
             ))}
           </ul>
         </Card>
@@ -79,15 +74,31 @@ export default async function Activities({ searchParams }: PageProps<"/activitie
   );
 }
 
-type Chip = { key: string; label: string; active: boolean; href: { query: Record<string, string> } };
-
-function Chips({ label, items }: { label: string; items: Chip[] }) {
+function Record({ entries, units }: { entries: PersonalRecord[]; units: Units }) {
+  const [best] = entries;
   return (
-    <nav aria-label={label} className="flex flex-wrap gap-1 text-sm">
-      {items.map((i) => (
-        <Link key={i.key} href={i.href} scroll={false} aria-current={i.active ? "true" : undefined}
-          className={`rounded-lg px-3 py-1.5 transition-colors ${i.active ? "bg-raised text-ink" : "text-sub hover:text-ink"}`}>{i.label}</Link>
-      ))}
-    </nav>
+    <details className="group">
+      <summary className="-mx-2 flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-raised [&::-webkit-details-marker]:hidden">
+        <span>
+          <span className="block text-sm">{best.label}</span>
+          <span className="block text-sm text-sub">{showDate(best.date)}</span>
+        </span>
+        <span className="flex items-center gap-2 font-medium tabular-nums">
+          {recordValue(best, units)}
+          <ChevronDown size={16} aria-hidden className="text-sub transition-transform group-open:rotate-180" />
+        </span>
+      </summary>
+      <ol className="pb-2">
+        {entries.map((r) => (
+          <li key={r.rank}>
+            <Link href={`/activities/${r.activity_id}`} className="-mx-2 grid grid-cols-[1.25rem_minmax(0,1fr)_auto] gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-raised">
+              <span className="text-sub tabular-nums">{r.rank}</span>
+              <span className="truncate text-sub">{showDate(r.date)}{r.name && ` · ${r.name}`}</span>
+              <span className="tabular-nums">{recordValue(r, units)}</span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }

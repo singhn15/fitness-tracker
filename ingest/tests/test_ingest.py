@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pytest
 from garmin_personal_api import HttpError
 
-from fitness_ingest import db, derive, normalize, stats, sync
+from fitness_ingest import db, derive, normalize, routes, stats, sync, tracks
 from fitness_ingest.garmin import Garmin
 
 TODAY = date(2026, 3, 1)
@@ -136,17 +136,119 @@ def test_not_measured_stress_is_null_not_negative():
     assert normalize.from_daily({"stress": {"avgLevel": -1}})["stress_avg"] is None
 
 
-def test_records_pick_best_and_ignore_ski_lift_ascent():
-    rows = normalize.record_rows(
-        [
-            activity(1, "2026-01-01", fastestSplit_5000=1500, elevationGain=50),
-            activity(2, "2026-02-01", fastestSplit_5000=1400, elevationGain=80),
-            activity(3, "2026-02-02", kind="resort_skiing", elevationGain=4000),
+def recording(speeds, hr=150, start=1000):
+    """One record per second, moving at each given speed (m/s)."""
+    out, d = [], 0.0
+    for i, v in enumerate([0.0, *speeds]):
+        d += v
+        out.append({"t": start + i, "d": d, "hr": hr, "alt": 0.0, "pos": None})
+    return out
+
+
+def test_best_effort_finds_the_fast_stretch_inside_a_longer_run():
+    records = recording([2.5] * 400 + [5.0] * 200 + [2.5] * 400)
+    assert tracks.best_effort(*tracks.odometer(records), 1000) == pytest.approx(200)
+
+
+def test_best_effort_counts_pauses_and_allows_a_slightly_short_course():
+    records = recording([4.0] * 250)
+    for r in records[100:]:
+        r["t"] += 60
+    assert tracks.best_effort(*tracks.odometer(records), 1000) == pytest.approx(310)
+    short = recording([4.0] * 249)  # 996 m
+    assert tracks.best_effort(*tracks.odometer(short), 1000) == pytest.approx(250)
+    assert tracks.best_effort(*tracks.odometer(short), 1100) is None
+
+
+def test_gps_jump_does_not_create_a_record():
+    records = recording([3.0] * 1000)
+    for r in records[500:]:
+        r["d"] += 400
+    assert tracks.summarize(records)["efforts"]["1k"] == pytest.approx(1000 / 3, rel=0.01)
+
+
+def test_flat_running_is_not_grade_adjusted_and_uphill_counts_more():
+    assert tracks.grade_cost(0) == pytest.approx(1)
+    assert tracks.grade_cost(0.1) > 1.4
+    assert tracks.summarize(recording([3.0] * 600))["flat_speed"] == pytest.approx(3.0)
+
+
+def test_drift_is_positive_when_heart_rate_climbs_at_the_same_pace():
+    records = recording([3.0] * 3600)
+    for r in records[2100:]:
+        r["hr"] = 165
+    assert tracks.summarize(records)["drift"] == pytest.approx(1 - 150 / 165, abs=0.01)
+
+
+def test_relative_effort_weights_minutes_by_zone():
+    floors = [100, 120, 140, 160, 180]
+    assert normalize.relative_effort({"90": 600, "110": 600, "185": 120}, floors) == 10 + 10
+    assert normalize.relative_effort({}, floors) is None
+
+
+def test_zones_use_the_profile_when_it_has_heart_rates(con):
+    garmin = [{"sport": "DEFAULT", **{f"zone{n}Floor": 80 + 20 * n for n in range(1, 6)}}]
+    sync.store(con, "hr_zones", "latest", garmin)
+
+    def floors(profile):
+        sync.rebuild(con, TODAY, profile)
+        return [r["floor"] for r in con.execute("SELECT floor FROM zones ORDER BY zone")]
+
+    assert floors({}) == [100, 120, 140, 160, 180]
+    assert floors({"maxHr": 190, "restingHr": 50}) == [120, 134, 148, 162, 176]
+
+
+def test_typed_weigh_ins_are_added_but_garmin_wins(con):
+    garmin = {"summaryDate": "2026-02-01", "latestWeight": {"weight": 80000}}
+    sync.store(con, "weight", "2026-02-01", garmin)
+    typed = [{"date": "2026-02-01", "kg": 90}, {"date": "2026-02-05", "kg": 79.5}]
+    sync.rebuild(con, TODAY, {"weights": typed})
+    rows = con.execute("SELECT date, weight_kg FROM daily ORDER BY date").fetchall()
+    assert [tuple(r) for r in rows] == [("2026-02-01", 80), ("2026-02-05", 79.5)]
+
+
+def test_records_keep_top_five_and_skip_treadmills_and_ski_lifts(con):
+    runs = [activity(i, f"2026-01-{i:02d}", distance=5000 + i) for i in range(1, 8)]
+    treadmill = activity(20, "2026-02-01", kind="treadmill_running", distance=9000)
+    ski = activity(30, "2026-02-02", kind="resort_skiing", elevationGain=4000)
+    for p in [*runs, treadmill, ski]:
+        sync.store(con, "activity", str(p["activityId"]), p)
+    for id, seconds in ((1, 1500), (2, 1400), (20, 900)):
+        con.execute(
+            "INSERT INTO tracks VALUES (?, 1, ?)", (id, json.dumps({"efforts": {"5k": seconds}}))
+        )
+    sync.rebuild(con, TODAY)
+
+    def ids(kind):
+        return [
+            r["activity_id"]
+            for r in con.execute("SELECT * FROM records WHERE kind = ? ORDER BY rank", (kind,))
         ]
-    )
-    best = {r["label"]: r for r in rows}
-    assert (best["Fastest 5 km"]["value"], best["Fastest 5 km"]["previous"]) == (1400, 1500)
-    assert best["Most climbing"]["activity_id"] == 2
+
+    assert ids("5k") == [2, 1]
+    assert ids("Longest run") == [7, 6, 5, 4, 3]
+    assert ids("Most climbing") == []
+
+
+# --- routes -----------------------------------------------------------------------------
+
+
+def loop(shift=0.0, reverse=False, radius=0.005):
+    points = [
+        [
+            40 + shift + radius * math.sin(a / 199 * math.tau),
+            -105 + radius * math.cos(a / 199 * math.tau),
+        ]
+        for a in range(200)
+    ]
+    return {"sport": "run", "distance_m": 3500.0, "path": points[::-1] if reverse else points}
+
+
+def test_same_loop_matches_despite_gps_error_but_not_reversed_or_elsewhere():
+    assert routes.same_route(loop(), loop(shift=0.0002))
+    assert not routes.same_route(loop(), loop(reverse=True))
+    assert not routes.same_route(loop(), loop(shift=0.01))
+    assert not routes.same_route(loop(), {**loop(), "sport": "hike"})
 
 
 # --- derive -----------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -99,6 +100,22 @@ export function SegmentBar({ parts, label }: { parts: Segment[]; label: string }
         ))}
       </ul>
     </div>
+  );
+}
+
+export type Chip = { key: string; label: string; active: boolean; query: Record<string, string> };
+
+/** A row of options that live in the URL. `boxed` marks a page-level control. */
+export function Chips({ label, items, boxed }: { label: string; items: Chip[]; boxed?: boolean }) {
+  return (
+    <nav aria-label={label} className={`flex flex-wrap gap-1 text-sm ${boxed ? "rounded-xl border border-line bg-card p-1" : ""}`}>
+      {items.map((i) => (
+        <Link key={i.key} href={{ query: i.query }} scroll={false} aria-current={i.active ? "true" : undefined}
+          className={`rounded-lg px-3 py-1.5 whitespace-nowrap transition-colors ${i.active ? "bg-raised text-ink" : "text-sub hover:text-ink"}`}>
+          {i.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 

@@ -1,15 +1,19 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { AirForRun } from "@/components/air";
 import { ActivityList } from "@/components/activity-list";
 import { ChartCard } from "@/components/chart";
 import { InsightRow } from "@/components/insight-row";
 import { Ring } from "@/components/ring";
 import { Card, CardTitle, Empty, Meter, PageHeader, SegmentBar, Stat } from "@/components/ui";
-import { activities, bounds, day, days, insights, units as getUnits } from "@/lib/data";
+import { DayActions, guidance, sessionTitle } from "@/components/session-card";
+import { activities, bounds, day, days, easySpeed, insights, planActivities, units as getUnits, zoneFloors } from "@/lib/data";
 import { all } from "@/lib/db";
 import { addDays, isDate, localToday, showDate } from "@/lib/dates";
 import { band, READINESS_PARTS, readinessReason, type ReadinessPart } from "@/lib/explain";
 import { clock, hours, number } from "@/lib/format";
+import { buildPlan, nextSession } from "@/lib/plan";
+import { readProfile } from "@/lib/profile";
 
 export default async function Today({ searchParams }: PageProps<"/">) {
   const { d } = await searchParams;
@@ -28,6 +32,11 @@ export default async function Today({ searchParams }: PageProps<"/">) {
     r_rhr: now.rhr == null ? "Not measured" : `${number(now.rhr)} bpm, usually ${number(now.rhr_base ?? now.rhr)}`,
     r_load: now.form == null ? "Not enough history" : now.form < 0 ? "More tired than usual" : "Well rested",
   };
+
+  const { plan } = readProfile();
+  const speed = easySpeed(date);
+  const next = plan && date === last
+    ? nextSession(buildPlan(plan, planActivities(plan.start), localToday(), units === "us" ? 1609.344 : 1000, speed), localToday()) : undefined;
 
   const strip = days(addDays(date, -13), date);
   const week = strip.slice(-7);
@@ -57,6 +66,26 @@ export default async function Today({ searchParams }: PageProps<"/">) {
           <DayLink date={date < last ? addDays(date, 1) : null} label="Next day"><ChevronRight size={18} aria-hidden /></DayLink>
         </nav>
       </PageHeader>
+
+      {next && plan && (
+        <Card className="mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <div className="min-w-0">
+              <p className="text-sm text-sub">{next.date === date ? "Today" : showDate(next.date, "long")}</p>
+              <p className="mt-0.5 font-medium">{sessionTitle(next, units)}</p>
+              <p className="mt-0.5 text-sm text-sub">{guidance(next, zoneFloors(), speed)}</p>
+              {!next.indoor && <AirForRun date={next.date} minutes={next.meters / speed / 60} orToday />}
+              {next.date === date && now.readiness != null && now.readiness < 40 && !next.indoor && (
+                <p className="mt-1.5 text-sm">Your readiness is low. Moving this to another day this week still counts.</p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <DayActions session={next} />
+              <Link href="/plan" className="px-2 text-sm text-sub underline-offset-4 hover:text-ink hover:underline">Full plan</Link>
+            </div>
+          </div>
+        </Card>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">

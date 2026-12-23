@@ -3,7 +3,7 @@ import { niceTicks, tickText } from "./axis";
 import { addDays, eachDay, isDate, weekStart } from "./dates";
 import { describeLink, readinessReason } from "./explain";
 import { clock, hours, show, speedText, stopwatch } from "./format";
-import { group, rolling, span } from "./series";
+import { bestStretch, group, rolling, span } from "./series";
 
 describe("formatting", () => {
   it("wraps clock times around midnight", () => {
@@ -33,7 +33,7 @@ describe("series", () => {
     expect(rolling([1, null, 3, 5])).toEqual([null, null, null, 3]);
   });
   it("compares equal, adjacent periods and ignores unknown ranges", () => {
-    const s = span("toString", "2021-01-01", "2026-12-31");
+    const s = span({ range: "toString" }, "2021-01-01", "2026-12-31");
     expect(s.key).toBe("90d");
     expect(eachDay(s.from, s.to)).toHaveLength(90);
     expect(eachDay(s.before!.from, s.before!.to)).toHaveLength(90);
@@ -42,10 +42,17 @@ describe("series", () => {
 });
 
 it("groups long spans by month and short ones by day", () => {
-  expect(span("all", "2021-06-03", "2026-12-23").bucket).toBe("month");
-  expect(span("30d", "2021-06-03", "2026-12-23").bucket).toBe("day");
+  expect(span({ range: "all" }, "2021-06-03", "2026-12-23").bucket).toBe("month");
+  expect(span({ range: "30d" }, "2021-06-03", "2026-12-23").bucket).toBe("day");
+  expect(span({ range: "90d", by: "week" }, "2021-06-03", "2026-12-23").bucket).toBe("week");
+  expect(span({ range: "7d", by: "month" }, "2021-06-03", "2026-12-23").chosen).toBeNull();
   const days = eachDay("2026-01-30", "2026-02-02").map((date) => ({ date }));
   expect(group(days, "month").map((g) => [g.date, g.days.length])).toEqual([["2026-01-01", 2], ["2026-02-01", 2]]);
+});
+
+it("finds the best run of consecutive values", () => {
+  expect(bestStretch([1, 5, 6, 2], 2)).toEqual({ value: 5.5, end: 2 });
+  expect(bestStretch([1], 2)).toBeNull();
 });
 
 describe("explanations", () => {

@@ -11,7 +11,7 @@ from pathlib import Path
 import requests
 from garmin_personal_api import GarminPersonalApiError, HttpError
 
-from . import config, db, sync
+from . import config, db, sync, tracks
 from .garmin import Garmin
 
 LABEL = "local.fitness-tracker.sync"
@@ -25,7 +25,9 @@ def cmd_sync(args: argparse.Namespace) -> None:
 
 
 def cmd_rebuild(_: argparse.Namespace) -> None:
-    sync.rebuild(db.connect(config.DB_PATH))
+    con = db.connect(config.DB_PATH)
+    tracks.update(con, config.DB_PATH.parent / "fit")
+    sync.rebuild(con, profile=config.profile())
     print("Rebuilt all derived tables from raw data.")
 
 
