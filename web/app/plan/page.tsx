@@ -5,6 +5,8 @@ import { ActionForm, Field, FIELD } from "@/components/action-form";
 import { AirCard } from "@/components/air";
 import { ChartCard, type Row } from "@/components/chart";
 import { SessionRow, weekTotal } from "@/components/session-card";
+import { WeekList } from "@/components/week-list";
+import { ZoneTable } from "@/components/zone-table";
 import { Card, CardTitle, Empty, Meter, PageHeader } from "@/components/ui";
 import { easySpeed, goalHistory, goalNow, planActivities, units as getUnits, zoneFloors } from "@/lib/data";
 import { addDays, eachDay, localToday, showDate } from "@/lib/dates";
@@ -80,6 +82,13 @@ export default function PlanPage() {
           ]} />
       )}
 
+      {plan && weeks.length > 0 && (
+        <Card className="mt-4">
+          <CardTitle note="Open a week to see its runs. Later weeks shift if you repeat one.">Week by week</CardTitle>
+          <WeekList weeks={weeks} floors={floors} easySpeed={speed} units={units} />
+        </Card>
+      )}
+
       <AirCard on={airQuality} today={today} />
 
       <h2 className="mt-10 mb-4 text-lg font-semibold tracking-tight">Goals</h2>
@@ -99,13 +108,14 @@ export default function PlanPage() {
           </Card>
           <Card>
             <div id="heart-rate" className="scroll-mt-8" />
-            <CardTitle note="Sets your zones, relative effort and the plan's heart rates here. Your watch keeps its own.">Heart rate</CardTitle>
+            <CardTitle note="Sets your zones, relative effort and the plan's heart rates here. Your watch keeps its own.">Heart rate zones</CardTitle>
             <ActionForm action={saveHeartRate} submit="Save" busy="Recalculating…" className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Maximum"><input name="maxHr" type="number" required defaultValue={maxHr} className={FIELD} /></Field>
                 <Field label="Resting"><input name="restingHr" type="number" required defaultValue={restingHr} className={FIELD} /></Field>
               </div>
             </ActionForm>
+            <div className="mt-5 border-t border-line pt-2"><ZoneTable floors={floors} maxHr={maxHr} /></div>
           </Card>
         </div>
         <div className="space-y-4">

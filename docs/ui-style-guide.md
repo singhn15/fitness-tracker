@@ -48,6 +48,8 @@ Color rules:
 - A thing keeps its color everywhere, whatever filter is on.
 - Status colors mean good, caution or bad. Never use them for decoration or an ordinary series.
 - Amounts on one scale use a single-hue ramp, low to high: `#1757ac #257de0 #519ced #84b9f3 #cce3fd`.
+- Exception: named levels people know by color, such as heart rate zones, get one color each, in this order: `#8b93a1`,
+  blue, aqua, yellow, `#e24d8b`. Always show the name beside the color.
 
 ## Type
 

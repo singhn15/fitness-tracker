@@ -19,7 +19,7 @@ const STATUS: Record<Status, { icon: typeof Check; color: string; label: string 
 /** What to do, in words. `floors` are the lowest heart rates of zones 1 to 5. */
 export function guidance(session: Session, floors: number[], easySpeed: number): string {
   const minutes = Math.round(session.meters / easySpeed / 60 / 5) * 5;
-  const easy = floors.length ? `below ${floors[2]} bpm` : "at a pace where you can talk";
+  const easy = floors.length ? `below ${floors[2]} bpm (zones 1 and 2)` : "at a pace where you can talk";
   if (session.indoor) return `About ${minutes} minutes easy indoors: treadmill, bike, stairs or rower, ${easy}.`;
   const time = `About ${minutes} minutes, ${easy}. Walk whenever it climbs above that.`;
   if (session.kind === "tempo") return `${session.detail}${floors.length ? ` Hard means ${floors[2] + 5} to ${floors[3] + 5} bpm.` : ""}`;

@@ -1,4 +1,4 @@
-import { Wind } from "lucide-react";
+import { MapPin, Wind } from "lucide-react";
 import { Suspense } from "react";
 import { setAirQuality } from "@/app/actions";
 import { ChartCard } from "@/components/chart";
@@ -21,7 +21,8 @@ export function AirForRun(props: { date: string; minutes: number; orToday?: bool
 async function RunAir({ date, minutes, orToday }: { date: string; minutes: number; orToday?: boolean }) {
   const forecast = await airForecast();
   if (!forecast) return null;
-  const { hours, now } = forecast;
+  const { hours, now, place } = forecast;
+  const near = place ? ` near ${place}` : "";
   const best = cleanest(hours, date, minutes, now);
   if (!best) {
     const current = orToday && hours.find((h) => h.date === now.date && h.hour === now.hour);
@@ -30,7 +31,7 @@ async function RunAir({ date, minutes, orToday }: { date: string; minutes: numbe
     return (
       <p className="mt-1.5 flex gap-2 text-sm">
         <Wind size={15} aria-hidden className="mt-0.5 shrink-0" style={{ color: level.color }} />
-        <span>Air right now: AQI {current.aqi}, {level.label.toLowerCase()}. <span className="text-sub">{level.advice}</span></span>
+        <span>Air right now{near}: AQI {current.aqi}, {level.label.toLowerCase()}. <span className="text-sub">{level.advice}</span></span>
       </p>
     );
   }
@@ -38,7 +39,7 @@ async function RunAir({ date, minutes, orToday }: { date: string; minutes: numbe
   return (
     <p className="mt-1.5 flex gap-2 text-sm">
       <Wind size={15} aria-hidden className="mt-0.5 shrink-0" style={{ color: level.color }} />
-      <span>Cleanest air {time(best.from)} to {time(best.to)}, AQI about {best.aqi}. <span className="text-sub">{level.advice}</span></span>
+      <span>Cleanest air{near}: {time(best.from)} to {time(best.to)}, AQI about {best.aqi}. <span className="text-sub">{level.advice}</span></span>
     </p>
   );
 }
@@ -66,12 +67,13 @@ async function Forecast({ today }: { today: string }) {
     <div className="mt-4 grid gap-4 lg:grid-cols-2">
       <ChartCard title="Air quality today" x="minute" height={240} zero
         headline={current && (
-          <div className="mt-1 flex items-baseline gap-3">
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
             <span className="text-2xl font-semibold tracking-tight">{current.aqi}</span>
             <span className="inline-flex items-center gap-2 text-sm text-sub"><span aria-hidden className="size-2 rounded-full" style={{ background: airLevel(current.aqi).color }} />{airLevel(current.aqi).label} now</span>
+            {place && <span className="inline-flex items-center gap-1.5 text-sm"><MapPin size={14} aria-hidden className="text-sub" />Near {place}</span>}
           </div>
         )}
-        note={`US AQI by the hour${place ? ` near ${place}` : ""}, where you last recorded an activity on ${showDate(asOf, "short")}.`}
+        note={`US AQI by the hour. The location is where your last GPS activity started (${showDate(asOf, "short")}), to within about 10 km. It moves when you record one somewhere else.`}
         line={{ at: 150, label: "Go indoors above 150" }}
         rows={todays.map((h) => ({ date: String(h.hour * 60), aqi: h.aqi }))}
         series={[{ key: "aqi", label: "AQI", color: "var(--color-blue)", kind: "area", fmt: {} }]} />
