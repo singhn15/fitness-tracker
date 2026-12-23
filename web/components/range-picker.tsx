@@ -1,15 +1,23 @@
-import Link from "next/link";
-import { RANGES, type RangeKey } from "@/lib/series";
+import { Chips } from "@/components/ui";
+import { bucketsFor, RANGES, type Bucket, type RangeKey, type Span } from "@/lib/series";
 
-export function RangePicker({ current }: { current: RangeKey }) {
+const BUCKETS: Record<Bucket, string> = { day: "Daily", week: "Weekly", month: "Monthly" };
+const ORDER: Bucket[] = ["day", "week", "month"];
+
+/** `keep` holds other query values that should survive a change of range. */
+export function RangePicker({ period, keep = {} }: { period: Span; keep?: Record<string, string> }) {
+  const groupings = ORDER.filter((b) => bucketsFor(period.key).includes(b));
   return (
-    <nav aria-label="Date range" className="flex gap-1 rounded-xl border border-line bg-card p-1 text-sm">
-      {Object.entries(RANGES).map(([key, { label }]) => (
-        <Link key={key} href={{ query: { range: key } }} scroll={false} aria-current={key === current ? "true" : undefined}
-          className={`rounded-lg px-3 py-1.5 whitespace-nowrap transition-colors ${key === current ? "bg-raised text-ink" : "text-sub hover:text-ink"}`}>
-          {label}
-        </Link>
-      ))}
-    </nav>
+    <div className="flex flex-wrap items-center gap-2">
+      {groupings.length > 1 && (
+        <Chips label="Group by" boxed items={groupings.map((b) => ({
+          key: b, label: BUCKETS[b], active: b === period.bucket, query: { ...keep, range: period.key, by: b },
+        }))} />
+      )}
+      <Chips label="Date range" boxed items={(Object.keys(RANGES) as RangeKey[]).map((key) => ({
+        key, label: RANGES[key].label, active: key === period.key,
+        query: { ...keep, range: key, ...(period.chosen && bucketsFor(key).includes(period.chosen) ? { by: period.chosen } : {}) },
+      }))} />
+    </div>
   );
 }

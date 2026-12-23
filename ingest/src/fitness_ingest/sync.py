@@ -12,7 +12,7 @@ from typing import Any
 
 from garmin_personal_api import HttpError
 
-from . import db, derive, normalize
+from . import config, db, derive, normalize, tracks
 from .garmin import Garmin
 
 log = logging.getLogger(__name__)
@@ -168,10 +168,38 @@ def pull_snapshots(con, garmin: Garmin, today: date) -> None:
             store(con, endpoint, key, payload)
 
 
-def rebuild(con: sqlite3.Connection, today: date | None = None) -> None:
+def pull_recordings(con, garmin: Garmin, folder: Path) -> int:
+    """Download each activity's original file once. They never change, so none is re-fetched."""
+    folder.mkdir(mode=0o700, exist_ok=True)
+    have = {p.stem for p in folder.iterdir()}
+    count = 0
+    rows = con.execute(
+        "SELECT key FROM raw WHERE endpoint = 'activity' "
+        "ORDER BY json_extract(payload, '$.startTimeLocal') DESC"
+    ).fetchall()
+    for key in (r["key"] for r in rows if r["key"] not in have):
+        try:
+            data = garmin.call("download_activity", key)
+        except HttpError as exc:
+            if exc.status_code != 404:
+                raise
+            (folder / f"{key}.none").touch()  # entered by hand, so there is no recording
+            continue
+        partial = folder / f"{key}.part"
+        partial.write_bytes(data)
+        partial.rename(folder / f"{key}.zip")
+        count += 1
+        if count % 50 == 0:
+            log.info("recordings: %d downloaded", count)
+    return count
+
+
+def rebuild(
+    con: sqlite3.Connection, today: date | None = None, profile: dict | None = None
+) -> None:
     with db.transaction(con):
         db.recreate_derived(con)
-        normalize.run(con)
+        normalize.run(con, profile)
         derive.run(con, today or date.today())
 
 
@@ -213,7 +241,10 @@ def run(db_path: Path, make_garmin: Callable[[], Garmin], full: bool = False) ->
                 log.info("%s since %s: %d rows", source.endpoint, start, found)
             log.info("activities: %d", pull_activities(con, garmin, activities_since))
             pull_snapshots(con, garmin, today)
-            rebuild(con, today)
+            folder = db_path.parent / "fit"
+            log.info("new recordings: %d", pull_recordings(con, garmin, folder))
+            tracks.update(con, folder)
+            rebuild(con, today, config.profile(db_path))
         except BaseException as exc:
             message = f"{type(exc).__name__}: {exc}"[:300]
             con.execute(

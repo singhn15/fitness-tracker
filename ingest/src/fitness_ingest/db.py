@@ -84,6 +84,17 @@ ACTIVITY_COLUMNS: dict[str, str] = {
     "z3_s": "REAL",
     "z4_s": "REAL",
     "z5_s": "REAL",
+    "stride_m": "REAL",
+    "contact_ms": "REAL",
+    "oscillation_cm": "REAL",
+    "vertical_ratio": "REAL",
+    # From the FIT recording:
+    "effort": "REAL",
+    "per_beat_m": "REAL",
+    "flat_speed": "REAL",
+    "reference_speed": "REAL",
+    "drift": "REAL",
+    "route_id": "INTEGER",
 }
 
 
@@ -96,6 +107,10 @@ CREATE TABLE IF NOT EXISTS raw (
     endpoint TEXT NOT NULL, key TEXT NOT NULL, payload TEXT NOT NULL,
     fetched_at TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (endpoint, key)
+);
+-- Cached summaries of the FIT recordings in data/fit/; see tracks.py.
+CREATE TABLE IF NOT EXISTS tracks (
+    id INTEGER PRIMARY KEY, version INTEGER NOT NULL, summary TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sync_runs (
     id INTEGER PRIMARY KEY, mode TEXT NOT NULL,
@@ -113,8 +128,22 @@ CREATE TABLE activities (id INTEGER PRIMARY KEY, {_cols(ACTIVITY_COLUMNS)});
 CREATE INDEX activities_date ON activities(date);
 DROP TABLE IF EXISTS records;
 CREATE TABLE records (
-    kind TEXT PRIMARY KEY, label TEXT NOT NULL, value REAL NOT NULL, unit TEXT NOT NULL,
-    activity_id INTEGER NOT NULL, date TEXT NOT NULL, previous REAL
+    kind TEXT NOT NULL, rank INTEGER NOT NULL, label TEXT NOT NULL, value REAL NOT NULL,
+    unit TEXT NOT NULL, activity_id INTEGER NOT NULL, date TEXT NOT NULL,
+    PRIMARY KEY (kind, rank)
+);
+-- The zones in use: lowest heart rate of each.
+DROP TABLE IF EXISTS zones;
+CREATE TABLE zones (zone INTEGER PRIMARY KEY, floor INTEGER NOT NULL);
+DROP TABLE IF EXISTS efforts;
+CREATE TABLE efforts (
+    activity_id INTEGER NOT NULL, distance TEXT NOT NULL, date TEXT NOT NULL,
+    seconds REAL NOT NULL, PRIMARY KEY (activity_id, distance)
+);
+DROP TABLE IF EXISTS routes;
+CREATE TABLE routes (
+    id INTEGER PRIMARY KEY, sport TEXT NOT NULL, name TEXT, times INTEGER NOT NULL,
+    distance_m REAL NOT NULL, first_date TEXT NOT NULL, last_date TEXT NOT NULL
 );
 DROP TABLE IF EXISTS intraday_hr;
 CREATE TABLE intraday_hr (date TEXT NOT NULL, minute INTEGER NOT NULL, bpm INTEGER NOT NULL,

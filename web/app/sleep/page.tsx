@@ -12,9 +12,8 @@ export const metadata: Metadata = { title: "Sleep" };
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export default async function Sleep({ searchParams }: PageProps<"/sleep">) {
-  const { range } = await searchParams;
   const { first, last } = bounds();
-  const period = span(range, first, last, "30d");
+  const period = span(await searchParams, first, last, "30d");
   const nights = days(period.from, period.to);
   const slept = nights.filter((n) => n.sleep_s);
 
@@ -42,7 +41,7 @@ export default async function Sleep({ searchParams }: PageProps<"/sleep">) {
 
   return (
     <>
-      <PageHeader title="Sleep" note="Nights are dated by the morning you woke up."><RangePicker current={period.key} /></PageHeader>
+      <PageHeader title="Sleep" note="Nights are dated by the morning you woke up."><RangePicker period={period} /></PageHeader>
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Card><Stat label="Average sleep" value={slept.length ? hours(mean(slept.map((n) => n.sleep_s))! / 3600) : "–"}
           note={need == null ? null : `Estimated need ${hours(need / 60)}`} /></Card>

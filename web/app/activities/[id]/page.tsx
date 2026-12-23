@@ -4,8 +4,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActivityList } from "@/components/activity-list";
 import { ChartCard } from "@/components/chart";
+import { RouteShape } from "@/components/route-shape";
 import { Card, CardTitle, PageHeader, SegmentBar, Stat } from "@/components/ui";
-import { activities, activity, units as getUnits } from "@/lib/data";
+import { activities, activity, onRoute, path, units as getUnits } from "@/lib/data";
 import { showDate } from "@/lib/dates";
 import { clock, distance, distanceUnit, elevation, hours, number, paceSeconds, speedText, titleCase, type Fmt } from "@/lib/format";
 import { fill, mean, rolling } from "@/lib/series";
@@ -37,6 +38,12 @@ export default async function ActivityPage({ params }: PageProps<"/activities/[i
   const paces = byDate.map((b) => paceSeconds(b.avg_speed!, units));
   const smooth = new Map(rolling(paces).map((v, i) => [byDate[i].date, v]));
 
+  const matched = a.route_id == null ? [] : onRoute(a.route_id);
+  const matchedRank = matched.filter((b) => (b.avg_speed ?? 0) > (a.avg_speed ?? 0)).length + 1;
+  const outline = path(a.id);
+  const scored = activities("0000", "9999").filter((b) => b.effort != null);
+  const harder = a.effort == null ? null : Math.round((scored.filter((b) => b.effort! < a.effort!).length / scored.length) * 100);
+
   const stats: [string, string][] = [
     ["Distance", distance(a.distance_m, units, 2)],
     ["Time", hours(a.duration_s / 3600)],
@@ -44,6 +51,7 @@ export default async function ActivityPage({ params }: PageProps<"/activities/[i
     ["Elevation gain", elevation(a.elevation_m, units)],
     ["Average heart rate", a.avg_hr == null ? "–" : `${number(a.avg_hr)} bpm`],
     ["Maximum heart rate", a.max_hr == null ? "–" : `${number(a.max_hr)} bpm`],
+    ["Relative effort", a.effort == null ? "–" : number(a.effort)],
     ["Training load", a.load == null ? "–" : number(a.load)],
     ["Calories", a.calories == null ? "–" : number(a.calories)],
     ["Average power", a.avg_power == null ? "–" : `${number(a.avg_power)} W`],
@@ -67,6 +75,25 @@ export default async function ActivityPage({ params }: PageProps<"/activities/[i
         </div>
         {a.te_label && a.te_label !== "UNKNOWN" && <p className="mt-6 text-sm text-sub">Garmin classed this as <span className="text-ink">{titleCase(a.te_label).toLowerCase().replace("vo2", "VO2")}</span> training.</p>}
       </Card>
+      {harder != null && a.effort != null && (
+        <p className="mt-4 px-1 text-sm text-sub">
+          Relative effort {number(a.effort)} is higher than {harder}% of your activities, at {number(a.effort / (a.duration_s / 3600))} an hour.
+        </p>
+      )}
+      {outline.length > 0 && (
+        <div className="mt-4 grid gap-4 lg:grid-cols-3">
+          <Card className="grid place-items-center"><RouteShape path={outline} size={240} className="w-full max-w-60" /></Card>
+          <Card className="lg:col-span-2">
+            <CardTitle note={matched.length ? `${matchedRank === 1 ? "Your fastest" : `Number ${matchedRank} by pace`} of ${matched.length} on this route` : undefined}>Same route</CardTitle>
+            {matched.length ? (
+              <>
+                <ActivityList items={matched.filter((b) => b.id !== a.id).slice(0, 4)} units={units} />
+                <Link href={`/routes/${a.route_id}`} className="mt-3 inline-block text-sm text-sub underline-offset-4 hover:text-ink hover:underline">Progress on this route</Link>
+              </>
+            ) : <p className="text-sm text-sub">You haven&apos;t repeated this route yet. When you do, the two will be compared here.</p>}
+          </Card>
+        </div>
+      )}
       {zones.some((z) => z) && (
         <Card className="mt-4"><CardTitle>Heart rate zones</CardTitle>
           <SegmentBar label="Time in zones" parts={zones.map((z, i) => ({ label: `Zone ${i + 1}`, value: z ?? 0, color: ZONE_COLORS[i], text: hours((z ?? 0) / 3600) }))} />

@@ -5,6 +5,7 @@ description = "Garmin Personal API -> SQLite sync and derived training metrics"
 requires-python = ">=3.12"
 dependencies = [
     "garmin-connect-personal-api-python>=1.1,<2",
+    "garmin-fit-sdk>=21.223.0",
     "python-dotenv>=1.0,<2",
 ]
 
