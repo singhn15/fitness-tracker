@@ -360,3 +360,19 @@ def test_long_slide_is_flagged_even_when_the_last_month_improved():
     found = {r["id"]: r["title"] for r in derive.insight_rows(rows, derive.derived_rows(rows))}
     assert "rhr-down" in found
     assert found["rhr-long"] == "Resting heart rate is higher than 3 years ago"
+
+
+def test_note_effects_need_enough_days_and_a_real_gap():
+    import random
+
+    rng = random.Random(2)
+    noise = [rng.gauss(0, 4) for _ in range(300)]
+    drinks = set(range(60, 300, 12))
+    rows = days(300, hrv=lambda i: 80 + noise[i] - (12 if i - 1 in drinks else 0))
+    notes = {rows[i]["date"]: {"tags": ["alcohol"]} for i in drinks}
+    notes |= {rows[i]["date"]: {"tags": ["travel"]} for i in range(65, 300, 20)}
+    notes |= {rows[i]["date"]: {"tags": ["sick"]} for i in (101, 102, 103)}
+    found = {r["tag"]: r for r in derive.note_rows(rows, notes)}
+    assert found["alcohol"]["clear"] and found["alcohol"]["difference"] == pytest.approx(-12, abs=3)
+    assert not found["travel"]["clear"]
+    assert "sick" not in found

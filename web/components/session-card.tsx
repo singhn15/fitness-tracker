@@ -1,12 +1,12 @@
-import { Check, CircleDashed, Minus, Wind, X } from "lucide-react";
+import { Check, CircleDashed, Minus, TriangleAlert, Wind, X } from "lucide-react";
 import Link from "next/link";
 import { changeDay } from "@/app/actions";
 import { AirForRun } from "@/components/air";
 import { showDate } from "@/lib/dates";
-import { distance, number, type Units } from "@/lib/format";
-import type { Kind, Session, Status } from "@/lib/plan";
+import { distance, distanceUnit, number, stopwatch, type Units } from "@/lib/format";
+import { weekNotice, type Kind, type Session, type Status, type Week } from "@/lib/plan";
 
-const KINDS: Record<Kind, string> = { easy: "Easy run", strides: "Easy run with sprints", long: "Long easy run", tempo: "Tempo run", intervals: "Intervals" };
+const KINDS: Record<Kind, string> = { easy: "Easy run", strides: "Easy run with sprints", long: "Long easy run", tempo: "Tempo run", intervals: "Intervals", check: "5 km check" };
 const STATUS: Record<Status, { icon: typeof Check; color: string; label: string }> = {
   done: { icon: Check, color: "var(--color-good)", label: "Done" },
   partial: { icon: Minus, color: "var(--color-warn)", label: "Partly done" },
@@ -24,6 +24,7 @@ export function guidance(session: Session, floors: number[], easySpeed: number):
   const time = `About ${minutes} minutes, ${easy}. Walk whenever it climbs above that.`;
   if (session.kind === "tempo") return `${session.detail}${floors.length ? ` Hard means ${floors[2] + 5} to ${floors[3] + 5} bpm.` : ""}`;
   if (session.kind === "intervals") return `${session.detail}${floors.length ? ` Hard means above ${floors[3]} bpm.` : ""}`;
+  if (session.kind === "check") return session.detail!;
   return session.detail ? `${time} ${session.detail}` : time;
 }
 
@@ -62,7 +63,7 @@ export function SessionRow({ session, floors, easySpeed, units, actions }: {
           <span className="text-sm text-sub">{showDate(session.date, "weekday")}, {showDate(session.date, "short")}</span>
         </div>
         <p className="mt-0.5 text-sm text-sub">
-          {session.activityId ? <Link href={`/activities/${session.activityId}`} className="underline underline-offset-4 hover:text-ink">{label}. See the activity</Link>
+          {session.activityId ? <Link href={`/activities/${session.activityId}`} className="underline underline-offset-4 hover:text-ink">{label}{session.result ? `, 5 km in ${stopwatch(session.result)}` : ""}. See the activity</Link>
             : session.status === "missed" || session.status === "skipped" ? `${label}. Nothing to make up.`
               : guidance(session, floors, easySpeed)}
         </p>
@@ -72,6 +73,20 @@ export function SessionRow({ session, floors, easySpeed, units, actions }: {
         {actions && <div className="mt-2.5 empty:hidden"><DayActions session={session} /></div>}
       </div>
     </li>
+  );
+}
+
+export function WeekNotice({ week, units }: { week: Week; units: Units }) {
+  const kind = weekNotice(week);
+  if (!kind) return null;
+  const unit = distanceUnit(units);
+  return (
+    <p className="flex gap-2 text-sm">
+      {kind === "over" ? <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warn" /> : <Check size={16} aria-hidden className="mt-0.5 shrink-0 text-good" />}
+      <span>{kind === "over"
+        ? <>You&apos;ve run {weekTotal(week.doneM, units)} {unit} against a plan of {weekTotal(week.targetM, units)}. <span className="text-sub">Extra distance won&apos;t move the plan along faster, and big jumps are how injuries start. Rest or walk for the remainder of the week.</span></>
+        : <>You&apos;ve reached this week&apos;s distance. <span className="text-sub">Anything left is optional, so keep it short and easy.</span></>}</span>
+    </p>
   );
 }
 

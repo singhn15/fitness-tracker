@@ -27,6 +27,9 @@ npm test                       # one test: npx vitest run -t "axis ticks"
 npm run typecheck && npm run lint
 ```
 
+`scripts/phone.sh on|off|status` runs a production build on port 3100 through launchd and shares it with the owner's
+devices over Tailscale. Run `on` again to deploy code changes there. `scripts/backup.sh` backs up `data/profile.json`.
+
 ## Architecture
 
 ```
@@ -42,10 +45,14 @@ Garmin Personal API --> ingest/ (Python, the only writer) --> data/fitness.db + 
 - **All analysis lives in `derive.py`** (fitness/fatigue, readiness, insights, correlations). The web app only reads and
   presents. `web/lib/explain.ts` describes the formulas to the user, so change the two together.
 - **The user's own choices live in `data/profile.json`**, not the database: goals, plan settings, maximum and resting heart
-  rate, typed weigh-ins and whether air quality is on. The web app writes it (`web/lib/profile.ts`); ingest reads the heart
-  rates and weigh-ins, so changing those triggers a rebuild.
+  rate, typed weigh-ins, day notes and whether air quality is on. The web app writes it (`web/lib/profile.ts`); ingest reads the heart
+  rates, weigh-ins and notes, so changing those triggers a rebuild. It exists nowhere else; `scripts/backup.sh` copies it.
 - **The training plan is never stored.** `web/lib/plan.ts` recomputes it on each view from the settings plus what was
   actually run: a week done at 75% or more moves on, less repeats, under 25% steps back.
+- **Day notes** are tags like "alcohol" (`web/lib/notes.ts`). `derive.note_rows` compares the night *after* each tagged day
+  with normal ones, and only calls a difference clear with 10 or more nights and a wide margin.
+- **The weekly review** (`web/lib/review.ts`) is worked out on view, in TypeScript rather than `derive.py`, because it needs
+  the plan.
 - **`web/lib/metrics.ts` defines each trend metric** (SQL expression, unit, which direction is good). Adding a trend
   is an entry there plus its key in `app/trends/page.tsx`.
 - **All charts go through `web/components/chart.tsx`**, which supplies the tooltip, legend, axis and table view.
@@ -93,5 +100,7 @@ Response formats and limits are undocumented. Measured in December 2026:
 The web app makes one outside request, in `web/lib/forecast.ts`: air quality from Open-Meteo, for a position rounded to 0.1
 degree, and only while the user has it turned on. Don't add others, or more precise data, without asking the user.
 
-`.env` and `data/` are gitignored; `data/` holds health data, locations and routes' start points. The app has no login:
-the npm scripts bind to 127.0.0.1 and `web/proxy.ts` rejects other hostnames. Hosting it needs real authentication first.
+`.env` and `data/` are gitignored; `data/` holds health data, locations and routes' start points. The app has no login.
+`web/lib/access.ts` decides who gets in: this machine, or the owner's own Tailscale account through Tailscale Serve. That
+relies on the server listening on 127.0.0.1 only, since anything else could forge the identity header. Never use Tailscale
+Funnel or a public host without adding real authentication.

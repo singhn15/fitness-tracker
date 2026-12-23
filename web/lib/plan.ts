@@ -16,27 +16,42 @@ export type PlanSettings = {
   focus: Focus;
   startM: number; // weekly distance in meters
   peakM: number;
+  /** End each easier week with a timed 5 km. On unless turned off. */
+  checks?: boolean;
+  /** Strength days start at `from`, so adding them mid-plan doesn't create missed ones. */
+  strength?: { perWeek: 0 | 1 | 2; from: string };
+  /** Strength days ticked off by hand, for sessions not recorded on a watch. */
+  strengthDone?: string[];
   /** Changes to single days. */
   days: Record<string, DayChange>;
 };
 export type DayChange = "indoor" | "skip";
 
-export type Kind = "easy" | "strides" | "long" | "tempo" | "intervals";
+export type Kind = "easy" | "strides" | "long" | "tempo" | "intervals" | "check";
 export type Status = "done" | "partial" | "missed" | "skipped" | "today" | "upcoming";
 export type Session = {
   date: string; kind: Kind; meters: number; indoor: boolean; status: Status; activityId: number | null;
   detail: string | null;
+  /** Seconds for the 5 km inside a finished check. */
+  result: number | null;
 };
+export type StrengthDay = { date: string; status: "done" | "missed" | "today" | "upcoming"; activityId: number | null; byHand: boolean };
 export type Week = {
   start: string; stage: number; easier: boolean; targetM: number; doneM: number;
-  state: "past" | "current" | "future"; repeats: boolean; sessions: Session[];
+  state: "past" | "current" | "future"; repeats: boolean; sessions: Session[]; strength: StrengthDay[];
 };
-export type Done = { id: number; date: string; run: boolean; meters: number; seconds: number };
+export type Done = {
+  id: number; date: string; run: boolean; strength: boolean; meters: number; seconds: number; fiveK: number | null;
+};
 
 export const ENOUGH = 0.75; // share of a week's distance that lets the plan move on
 const BARELY = 0.25; // below this it steps back instead
+const OVER = 1.25; // beyond this share of a week's distance, say so
 const EASIER = 0.75;
+const CHECK_M = 5000 + 1500; // a 5 km after a warm-up
 const LONG_SHARE = { 3: 0.42, 4: 0.35 };
+/** On easy run days, so rest days stay free and legs are fresh for the long run. */
+const STRENGTH_OFFSETS = { 3: [-4, -2], 4: [-5, -3] };
 const OFFSETS = { 3: [-4, -2, 0], 4: [-5, -3, -2, 0] }; // days before the long run
 
 /** Weekly distances: steady growth, with every fourth week easier. */
@@ -68,9 +83,14 @@ function quality(focus: Focus, stage: number, easier: boolean): { kind: Kind; de
   return { kind: "intervals", detail: `Warm up 10 minutes, ${Math.min(6, 4 + Math.floor(stage / 4))} x 3 minutes hard with 2 minutes easy between, then easy.` };
 }
 
+/** The first check is held back a little: a few weeks of easy running is not enough for all-out. */
+const checkDetail = (stage: number) =>
+  `Warm up for 10 minutes, then run 5 km ${stage < 4 ? "strong but controlled, about 8 out of 10" : "as fast as you can hold evenly"}. Pick a day you feel well and the air is clean.`;
+
 function sessionsFor(plan: PlanSettings, monday: string, stage: number, meters: number, easier: boolean, unitM: number) {
   const round = (m: number) => Math.max(1, Math.round((m / unitM) * 2) / 2) * unitM;
-  const long = meters * LONG_SHARE[plan.runs];
+  const isCheck = easier && plan.checks !== false;
+  const long = isCheck ? CHECK_M : meters * LONG_SHARE[plan.runs];
   const other = (meters - long) / (plan.runs - 1);
   const hard = quality(plan.focus, stage, easier);
   // Days wrap within the same Monday week, so a week's total stays in that week.
@@ -80,8 +100,8 @@ function sessionsFor(plan: PlanSettings, monday: string, stage: number, meters: 
       const isHard = offset === (plan.runs === 3 ? -4 : -3);
       return {
         date: addDays(monday, (plan.longDay + offset + 7) % 7),
-        kind: isLong ? ("long" as const) : isHard ? hard.kind : ("easy" as const),
-        detail: isHard ? hard.detail : null,
+        kind: isLong ? (isCheck ? ("check" as const) : ("long" as const)) : isHard ? hard.kind : ("easy" as const),
+        detail: isLong && isCheck ? checkDetail(stage) : isHard ? hard.detail : null,
         meters: round(isLong ? long : other),
       };
     })
@@ -99,7 +119,7 @@ function pair(sessions: { date: string; indoor: boolean; skip: boolean }[], done
     left.splice(left.indexOf(best), 1);
   };
   const open = (i: number) => !found[i] && !sessions[i].skip;
-  sessions.forEach((s, i) => open(i) && take(i, left.filter((d) => d.date === s.date && (d.run || s.indoor))));
+  sessions.forEach((s, i) => open(i) && take(i, left.filter((d) => d.date === s.date && (d.run || (s.indoor && !d.strength)))));
   for (let distance = 1; distance < 7; distance++)
     sessions.forEach((s, i) => open(i) && take(i, left.filter((d) => d.run && Math.abs(weekday(d.date) - weekday(s.date)) === distance)));
   return found;
@@ -128,19 +148,44 @@ export function buildPlan(plan: PlanSettings, activities: Done[], today: string,
       const status: Status = match
         ? credit(match) >= ENOUGH * s.meters ? "done" : "partial"
         : skip ? "skipped" : s.date === today ? "today" : s.date < today ? "missed" : "upcoming";
-      return { ...s, status, activityId: match?.id ?? null };
+      return { ...s, status, activityId: match?.id ?? null, result: s.kind === "check" && match ? match.fiveK : null };
     });
     const targetM = planned.reduce((sum, s) => sum + s.meters, 0);
     const runs = done.filter((a) => a.run || matches.includes(a));
     const doneM = runs.reduce((sum, a) => sum + credit(a), 0);
     const state = end < today ? "past" : monday > today ? "future" : "current";
-    weeks.push({ start: monday, stage, easier, targetM, doneM, state, repeats, sessions });
+    weeks.push({ start: monday, stage, easier, targetM, doneM, state, repeats, sessions, strength: strengthFor(plan, monday, done, today) });
     const before = stage;
     if (state !== "past" || doneM >= ENOUGH * targetM) stage += 1;
     else if (doneM < BARELY * targetM) stage = Math.max(0, stage - 1);
     repeats = stage <= before;
   }
   return weeks;
+}
+
+function strengthFor(plan: PlanSettings, monday: string, done: Done[], today: string): StrengthDay[] {
+  const { perWeek, from } = plan.strength ?? { perWeek: 0, from: "" };
+  const left = done.filter((d) => d.strength);
+  return STRENGTH_OFFSETS[plan.runs].slice(0, perWeek)
+    .map((offset) => addDays(monday, (plan.longDay + offset + 7) % 7)).sort()
+    .filter((date) => date >= from)
+    .map((date): StrengthDay => {
+      const byHand = !!plan.strengthDone?.includes(date);
+      // Any strength workout that week counts, whichever day it was done.
+      const match = byHand ? undefined : left.find((d) => d.date === date) ?? left[0];
+      if (match) left.splice(left.indexOf(match), 1);
+      return { date, activityId: match?.id ?? null, byHand, status: byHand || match ? "done" : date === today ? "today" : date < today ? "missed" : "upcoming" };
+    });
+}
+
+export const isOver = (week: Week) => week.doneM > OVER * week.targetM;
+
+/** Worth saying about the distance run so far this week, if anything. */
+export function weekNotice(week: Week): "over" | "reached" | null {
+  if (week.state !== "current") return null;
+  if (isOver(week)) return "over";
+  const open = week.sessions.some((s) => s.status === "today" || s.status === "upcoming");
+  return week.doneM >= week.targetM && open ? "reached" : null;
 }
 
 export const nextSession = (weeks: Week[], today: string): Session | undefined =>

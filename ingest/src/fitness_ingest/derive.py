@@ -34,6 +34,11 @@ LONG_WINDOW = 90
 EASY_MIN_SESSIONS = 4
 EASY_SHARE_LOW = 0.6
 EASY_LOOKBACK_DAYS = 56
+NOTE_METRICS = ("hrv", "rhr", "sleep_h", "sleep_score")
+NOTE_MIN_DAYS = 5
+NOTE_CLEAR_DAYS = 10
+# Stricter than the usual 2, because several tags and metrics are looked at together.
+NOTE_CLEAR_ERRORS = 3
 MIN_PAIRS = 60
 MIN_EFFECT = 0.10
 
@@ -427,7 +432,41 @@ def insight_rows(days: list[dict], derived: list[dict], zones: tuple = ()) -> li
     return [{**row, "rank": rank} for rank, row in enumerate(found)]
 
 
-def run(con: sqlite3.Connection, today: date) -> None:
+def note_rows(days: list[dict], notes: dict[str, dict]) -> list[dict]:
+    """Compare the night after each tagged day with the night after untagged ones.
+
+    A difference is only called clear with enough days and a gap well beyond ordinary variation.
+    """
+    tags = sorted({t for note in notes.values() for t in note.get("tags", [])})
+    rows = []
+    for metric in NOTE_METRICS:
+        change = detrend([d.get(metric) for d in days])
+        after = [(days[i]["date"], change[i + 1]) for i in range(len(days) - 1)]
+        for tag in tags:
+            with_tag = [
+                v for day, v in after if v is not None and tag in notes.get(day, {}).get("tags", [])
+            ]
+            without = [
+                v for day, v in after if v is not None and not notes.get(day, {}).get("tags")
+            ]
+            if len(with_tag) < NOTE_MIN_DAYS or len(without) < MIN_PAIRS:
+                continue
+            gap = mean(with_tag) - mean(without)
+            error = math.sqrt(sd(with_tag) ** 2 / len(with_tag) + sd(without) ** 2 / len(without))
+            clear = len(with_tag) >= NOTE_CLEAR_DAYS and abs(gap) > NOTE_CLEAR_ERRORS * error
+            rows.append(
+                {
+                    "tag": tag,
+                    "metric": metric,
+                    "n": len(with_tag),
+                    "difference": gap,
+                    "clear": int(clear),
+                }
+            )
+    return rows
+
+
+def run(con: sqlite3.Connection, today: date, profile: dict | None = None) -> None:
     days = calendar(con, today)
     derived = derived_rows(days)
     insert(con, "derived", derived)
@@ -441,3 +480,4 @@ def run(con: sqlite3.Connection, today: date) -> None:
     )
     insert(con, "insights", insight_rows(days, derived, zones))
     insert(con, "links", link_rows(days))
+    insert(con, "note_effects", note_rows(days, (profile or {}).get("notes", {})))

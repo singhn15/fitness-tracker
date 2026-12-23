@@ -3,6 +3,7 @@ import { all, one } from "./db";
 import { addDays, localToday } from "./dates";
 import type { Units } from "./format";
 import type { GoalKey } from "./goals";
+import type { Effect } from "./notes";
 import { METRICS, metricScale, type Metric, type MetricKey } from "./metrics";
 import type { Point } from "./series";
 
@@ -140,9 +141,10 @@ export function easySpeed(today: string): number {
 }
 
 export const planActivities = (from: string) =>
-  all<{ id: number; date: string; run: number; meters: number | null; seconds: number }>(
-    "SELECT id, date, sport = 'run' AS run, distance_m AS meters, duration_s AS seconds FROM activities WHERE date >= ?", from)
-    .map((a) => ({ ...a, run: !!a.run, meters: a.meters ?? 0 }));
+  all<{ id: number; date: string; run: number; strength: number; meters: number | null; seconds: number; fiveK: number | null }>(
+    `SELECT a.id, a.date, a.sport = 'run' AS run, a.sport = 'strength' AS strength, a.distance_m AS meters, a.duration_s AS seconds,
+       e.seconds AS fiveK FROM activities a LEFT JOIN efforts e ON e.activity_id = a.id AND e.distance = '5k' WHERE a.date >= ?`, from)
+    .map((a) => ({ ...a, run: !!a.run, strength: !!a.strength, meters: a.meters ?? 0 }));
 
 export type Route = {
   id: number; sport: string; name: string | null; times: number; distance_m: number;
@@ -158,6 +160,8 @@ export function path(activityId: number): [number, number][] {
   const row = one<{ path: string | null }>("SELECT json_extract(summary, '$.route') AS path FROM tracks WHERE id = ?", activityId);
   return row?.path ? JSON.parse(row.path) : [];
 }
+
+export const noteEffects = () => all<Effect>("SELECT * FROM note_effects ORDER BY tag, clear DESC, metric");
 
 export function payload<T>(endpoint: string): T | null {
   const row = one<{ payload: string }>("SELECT payload FROM raw WHERE endpoint = ? AND key = 'latest'", endpoint);
