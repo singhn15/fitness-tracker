@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
 import { revalidatePath } from "next/cache";
-import { goalNow, units } from "@/lib/data";
+import { bounds, goalNow, units } from "@/lib/data";
 import { isDate, localToday } from "@/lib/dates";
 import { ROOT } from "@/lib/db";
 import { GOALS, parseGoal, type GoalKey } from "@/lib/goals";
@@ -85,10 +85,34 @@ export async function saveHeartRate(_: string | null, form: FormData): Promise<s
   if (!Number.isInteger(maxHr) || maxHr < 140 || maxHr > 225) return "Maximum should be between 140 and 225.";
   if (!Number.isInteger(restingHr) || restingHr < 30 || restingHr > 100) return "Resting should be between 30 and 100.";
   updateProfile((p) => ({ ...p, maxHr, restingHr }));
+  return rebuild();
+}
+
+export async function logWeight(_: string | null, form: FormData): Promise<string | null> {
+  const date = String(form.get("date"));
+  const kg = Number(form.get("weight")) / (units() === "us" ? 2.20462 : 1);
+  if (!isDate(date) || date > localToday() || date < bounds().first) return "Choose a date up to today.";
+  if (!(kg >= 30 && kg <= 300)) return "That weight doesn't look right.";
+  updateProfile((p) => ({ ...p, weights: [...p.weights.filter((w) => w.date !== date), { date, kg }].sort((a, b) => a.date.localeCompare(b.date)) }));
+  return rebuild();
+}
+
+export async function removeWeight(date: string): Promise<void> {
+  updateProfile((p) => ({ ...p, weights: p.weights.filter((w) => w.date !== date) }));
+  await rebuild();
+}
+
+export async function setAirQuality(on: boolean): Promise<void> {
+  updateProfile((p) => ({ ...p, airQuality: on === true }));
+  revalidatePath("/", "layout");
+}
+
+/** Recompute everything that depends on the profile. Returns an error message or null. */
+async function rebuild(): Promise<string | null> {
   try {
     await run("uv", ["run", "--project", path.join(ROOT, "ingest"), "fitness", "rebuild"], { timeout: 300_000 });
   } catch {
-    return "Saved, but the scores could not be recalculated. They will be on the next sync.";
+    return "Saved, but the numbers could not be recalculated. They will be on the next sync.";
   } finally {
     revalidatePath("/", "layout");
   }

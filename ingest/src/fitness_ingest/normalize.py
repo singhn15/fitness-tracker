@@ -355,6 +355,12 @@ def run(con: sqlite3.Connection, profile: dict | None = None) -> None:
         elif endpoint == "hr_zones":
             floors = zone_floors(payload)
 
+    # Weigh-ins typed into the app. One made in Garmin on the same day wins.
+    for entry in (profile or {}).get("weights", []):
+        key = entry["date"]
+        day = days.setdefault(key, {"date": key, **dict.fromkeys(DAILY_COLUMNS)})
+        if day["weight_kg"] is None:
+            day["weight_kg"] = entry["kg"]
     insert(con, "daily", list(days.values()))
     if profile and profile.get("maxHr") and profile.get("restingHr"):
         floors = reserve_floors(profile["maxHr"], profile["restingHr"])

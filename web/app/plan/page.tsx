@@ -1,7 +1,8 @@
 import { CircleCheck } from "lucide-react";
 import type { Metadata } from "next";
-import { removeGoal, saveGoal, saveHeartRate, savePlan } from "@/app/actions";
+import { logWeight, removeGoal, removeWeight, saveGoal, saveHeartRate, savePlan } from "@/app/actions";
 import { ActionForm, Field, FIELD } from "@/components/action-form";
+import { AirCard } from "@/components/air";
 import { ChartCard, type Row } from "@/components/chart";
 import { SessionRow, weekTotal } from "@/components/session-card";
 import { Card, CardTitle, Empty, Meter, PageHeader } from "@/components/ui";
@@ -21,7 +22,7 @@ export default function PlanPage() {
   const units = getUnits();
   const unit = distanceUnit(units);
   const unitM = units === "us" ? 1609.344 : 1000;
-  const { goals, plan, maxHr, restingHr } = readProfile();
+  const { goals, plan, maxHr, restingHr, weights, airQuality } = readProfile();
   const floors = zoneFloors();
   const speed = easySpeed(today);
 
@@ -79,6 +80,8 @@ export default function PlanPage() {
           ]} />
       )}
 
+      <AirCard on={airQuality} today={today} />
+
       <h2 className="mt-10 mb-4 text-lg font-semibold tracking-tight">Goals</h2>
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {goals.map((g) => <GoalCard key={g.key} goal={g} today={today} units={units} />)}
@@ -105,6 +108,27 @@ export default function PlanPage() {
             </ActionForm>
           </Card>
         </div>
+        <div className="space-y-4">
+          <Card>
+            <CardTitle note="Garmin only lets apps read your data, so weigh-ins logged here stay here. Same time of day and similar clothes make them comparable.">Log your weight</CardTitle>
+            <ActionForm action={logWeight} submit="Log weight" className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Date"><input name="date" type="date" required max={today} defaultValue={today} className={FIELD} /></Field>
+                <Field label={units === "us" ? "Weight, lb" : "Weight, kg"}><input name="weight" type="number" step="0.1" required className={FIELD} /></Field>
+              </div>
+            </ActionForm>
+            {weights.length > 0 && (
+              <ul className="mt-4 divide-y divide-line border-t border-line text-sm">
+                {weights.slice(-4).reverse().map((w) => (
+                  <li key={w.date} className="flex items-center justify-between gap-3 py-2">
+                    <span className="text-sub">{showDate(w.date)}</span>
+                    <span className="flex items-center gap-3 tabular-nums">{goalText("weight", w.kg, units)}
+                      <form action={removeWeight.bind(null, w.date)}><button className="text-sub hover:text-ink" aria-label={`Remove weigh-in from ${showDate(w.date)}`}>Remove</button></form></span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
         {unused.length > 0 && (
           <Card>
             <CardTitle>Add a goal</CardTitle>
@@ -116,6 +140,7 @@ export default function PlanPage() {
             </ActionForm>
           </Card>
         )}
+        </div>
       </div>
     </>
   );

@@ -1,6 +1,7 @@
 import { Check, CircleDashed, Minus, Wind, X } from "lucide-react";
 import Link from "next/link";
 import { changeDay } from "@/app/actions";
+import { AirForRun } from "@/components/air";
 import { showDate } from "@/lib/dates";
 import { distance, number, type Units } from "@/lib/format";
 import type { Kind, Session, Status } from "@/lib/plan";
@@ -65,6 +66,9 @@ export function SessionRow({ session, floors, easySpeed, units, actions }: {
             : session.status === "missed" || session.status === "skipped" ? `${label}. Nothing to make up.`
               : guidance(session, floors, easySpeed)}
         </p>
+        {session.status !== "done" && session.status !== "partial" && session.status !== "missed" && session.status !== "skipped" && !session.indoor && (
+          <AirForRun date={session.date} minutes={session.meters / easySpeed / 60} />
+        )}
         {actions && <div className="mt-2.5 empty:hidden"><DayActions session={session} /></div>}
       </div>
     </li>

@@ -198,6 +198,15 @@ def test_zones_use_the_profile_when_it_has_heart_rates(con):
     assert floors({"maxHr": 190, "restingHr": 50}) == [120, 134, 148, 162, 176]
 
 
+def test_typed_weigh_ins_are_added_but_garmin_wins(con):
+    garmin = {"summaryDate": "2026-02-01", "latestWeight": {"weight": 80000}}
+    sync.store(con, "weight", "2026-02-01", garmin)
+    typed = [{"date": "2026-02-01", "kg": 90}, {"date": "2026-02-05", "kg": 79.5}]
+    sync.rebuild(con, TODAY, {"weights": typed})
+    rows = con.execute("SELECT date, weight_kg FROM daily ORDER BY date").fetchall()
+    assert [tuple(r) for r in rows] == [("2026-02-01", 80), ("2026-02-05", 79.5)]
+
+
 def test_records_keep_top_five_and_skip_treadmills_and_ski_lifts(con):
     runs = [activity(i, f"2026-01-{i:02d}", distance=5000 + i) for i in range(1, 8)]
     treadmill = activity(20, "2026-02-01", kind="treadmill_running", distance=9000)

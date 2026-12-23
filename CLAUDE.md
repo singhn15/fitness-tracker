@@ -42,8 +42,8 @@ Garmin Personal API --> ingest/ (Python, the only writer) --> data/fitness.db + 
 - **All analysis lives in `derive.py`** (fitness/fatigue, readiness, insights, correlations). The web app only reads and
   presents. `web/lib/explain.ts` describes the formulas to the user, so change the two together.
 - **The user's own choices live in `data/profile.json`**, not the database: goals, plan settings, maximum and resting heart
-  rate. The web app writes it (`web/lib/profile.ts`); ingest reads the heart rates to build zones, so changing them
-  triggers a rebuild.
+  rate, typed weigh-ins and whether air quality is on. The web app writes it (`web/lib/profile.ts`); ingest reads the heart
+  rates and weigh-ins, so changing those triggers a rebuild.
 - **The training plan is never stored.** `web/lib/plan.ts` recomputes it on each view from the settings plus what was
   actually run: a week done at 75% or more moves on, less repeats, under 25% steps back.
 - **`web/lib/metrics.ts` defines each trend metric** (SQL expression, unit, which direction is good). Adding a trend
@@ -67,6 +67,7 @@ Garmin Personal API --> ingest/ (Python, the only writer) --> data/fitness.db + 
   zones were set at the time. Use the values computed from recordings instead: they cover all years and apply the
   current zones throughout. Zones here use heart-rate reserve (the `zones` table), not Garmin's share of maximum.
 - Treadmill distance is an estimate, so indoor runs are left out of records, pace and efficiency.
+- Open-Meteo's `us_aqi` averages 24 hours, which hides the clean midday. `lib/air.ts` works out AQI from hourly PM2.5.
 - GPS jumps can fake a record; `tracks.repair` removes them.
 - The database uses a rollback journal, not WAL: read-only opens can fail in WAL mode.
 - `derived` has a row for every calendar day; `daily` only has days Garmin returned.
@@ -88,6 +89,9 @@ Response formats and limits are undocumented. Measured in December 2026:
 `web/app/globals.css` and the shared components.
 
 ## Security
+
+The web app makes one outside request, in `web/lib/forecast.ts`: air quality from Open-Meteo, for a position rounded to 0.1
+degree, and only while the user has it turned on. Don't add others, or more precise data, without asking the user.
 
 `.env` and `data/` are gitignored; `data/` holds health data, locations and routes' start points. The app has no login:
 the npm scripts bind to 127.0.0.1 and `web/proxy.ts` rejects other hostnames. Hosting it needs real authentication first.

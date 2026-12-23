@@ -6,13 +6,19 @@ import type { Goal } from "./goals";
 import type { PlanSettings } from "./plan";
 
 /** The user's own choices. Kept apart from the database, which only Python writes. */
-export type Profile = { maxHr?: number; restingHr?: number; goals: Goal[]; plan: PlanSettings | null };
+export type Profile = {
+  maxHr?: number; restingHr?: number; goals: Goal[]; plan: PlanSettings | null;
+  /** Weigh-ins entered here rather than in Garmin, whose API is read-only. */
+  weights: { date: string; kg: number }[];
+  /** Whether the app may send an approximate location to the air quality service. */
+  airQuality: boolean;
+};
 
 const FILE = path.join(path.dirname(DB_PATH), "profile.json");
 
 export function readProfile(): Profile {
   const saved = existsSync(/* turbopackIgnore: true */ FILE) ? JSON.parse(readFileSync(/* turbopackIgnore: true */ FILE, "utf8")) : {};
-  return { goals: [], plan: null, ...saved };
+  return { goals: [], plan: null, weights: [], airQuality: false, ...saved };
 }
 
 /** Written beside the original, then swapped in, so a crash can't leave half a file. */

@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { AirForRun } from "@/components/air";
 import { ActivityList } from "@/components/activity-list";
 import { ChartCard } from "@/components/chart";
 import { InsightRow } from "@/components/insight-row";
@@ -73,6 +74,7 @@ export default async function Today({ searchParams }: PageProps<"/">) {
               <p className="text-sm text-sub">{next.date === date ? "Today" : showDate(next.date, "long")}</p>
               <p className="mt-0.5 font-medium">{sessionTitle(next, units)}</p>
               <p className="mt-0.5 text-sm text-sub">{guidance(next, zoneFloors(), speed)}</p>
+              {!next.indoor && <AirForRun date={next.date} minutes={next.meters / speed / 60} orToday />}
               {next.date === date && now.readiness != null && now.readiness < 40 && !next.indoor && (
                 <p className="mt-1.5 text-sm">Your readiness is low. Moving this to another day this week still counts.</p>
               )}
