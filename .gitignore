@@ -1,0 +1,22 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# personal health data
+/data/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# node
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+
+.DS_Store

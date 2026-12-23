@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist), system-ui, sans-serif;
+}
+
+@theme {
+  --color-page: #0b0c0f;
+  --color-card: #14161b;
+  --color-raised: #1d2027;
+  --color-line: #262a32;
+  --color-ink: #eef0f3;
+  --color-sub: #a0a6b1;
+
+  /* Validated against --color-card with the dataviz palette checks. */
+  --color-blue: #338ced;
+  --color-orange: #e76624;
+  --color-aqua: #00a888;
+  --color-yellow: #d28e05;
+  --color-violet: #9887ef;
+  --color-gray: #6b7280;
+
+  /* Status only, always next to an icon or words. */
+  --color-good: #0aac23;
+  --color-warn: #fbb315;
+  --color-bad: #dc3c3d;
+  --color-good-text: #53c556;
+  --color-bad-text: #f08a80;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-blue);
+  outline-offset: 2px;
+}
+
+.recharts-surface:focus,
+.recharts-wrapper *:focus:not(:focus-visible) {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
