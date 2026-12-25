@@ -150,8 +150,8 @@ export default async function Today({ searchParams }: PageProps<"/">) {
             note={now.bb_max == null ? null : `High ${number(now.bb_max)}, low ${number(now.bb_min ?? 0)}`} />
         </Card>
         <Card>
-          <Stat label="Average stress" value={now.stress_avg == null ? "–" : number(now.stress_avg)}
-            note={now.stress_high_s == null ? null : `${hours(now.stress_high_s / 3600)} in high stress`} />
+          <Stat label={inProgress ? "Calories so far" : "Calories"} value={now.cal_total == null ? "–" : number(now.cal_total)}
+            note={now.cal_active == null ? null : `${number(now.cal_active)} active`} />
         </Card>
         <Card>
           <Stat label={inProgress ? "Steps so far" : "Steps"} value={now.steps == null ? "–" : number(now.steps)}
